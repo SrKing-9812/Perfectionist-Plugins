@@ -1,7 +1,11 @@
 const PLUGIN_ID = "better-client";
-const version = "2.0.1";
+const version = "2.1.0";
 
 const PHASE_URI = "/lol-gameflow/v1/gameflow-phase";
+const PLAY_AGAIN_URI = "/lol-lobby/v2/play-again";
+const DISMISS_STATS_URI = "/lol-end-of-game/v1/state/dismiss-stats";
+// Gives the client a moment to settle into the stats screen before leaving it.
+const SKIP_POSTGAME_DELAY_MS = 1500;
 
 // The client reports UI events, metrics and traces through these local endpoints and through Datadog RUM.
 // None of it is needed for the client to work; blocked calls get an empty 200 so callers carry on.
@@ -35,15 +39,19 @@ const OPTIONS = [
   {
     key: "backgroundMode",
     label: "Pause the client while you play",
-    description:
-      "While a game is running and the client is not focused, pauses the client's videos and animations. They resume the moment you open the client.",
+    description: "Pauses videos and animations while you're in game and the client is in the background.",
     default: true,
   },
   {
     key: "performanceMode",
     label: "Performance mode",
-    description:
-      "For weaker PCs: stops looping background videos and animated effects, skips UI animations and turns off background blur.",
+    description: "For weaker PCs: turns off animated backgrounds, UI animations and blur.",
+    default: false,
+  },
+  {
+    key: "skipPostGame",
+    label: "Skip the post-game screen",
+    description: "Takes you straight back to your lobby after a game. Honor voting still shows.",
     default: false,
   },
 ];
@@ -55,6 +63,7 @@ let backgroundMode = false;
 let liteMode = false;
 let unsubscribe = null;
 let restores = [];
+let skipTimer = null;
 
 function option(key) {
   return api?.getOption?.(PLUGIN_ID, key) === true;
@@ -304,11 +313,35 @@ function installModes() {
   };
 }
 
+/* Skip post-game */
+
+function send(method, path) {
+  return fetch(path, { method, headers: { Accept: "application/json" } }).then((response) => {
+    if (!response.ok) throw new Error(`${method} ${path} responded ${response.status}`);
+  });
+}
+
+function skipPostGame() {
+  clearTimeout(skipTimer);
+  skipTimer = setTimeout(async () => {
+    skipTimer = null;
+    if (!active || phase !== "EndOfGame" || !option("skipPostGame")) return;
+    try {
+      await send("POST", PLAY_AGAIN_URI);
+    } catch {
+      await send("POST", DISMISS_STATS_URI).catch(() => {});
+    }
+  }, SKIP_POSTGAME_DELAY_MS);
+}
+
 function onPhase(raw) {
   const next = typeof raw === "string" ? raw : raw?.data;
   if (typeof next !== "string" || !next || next === phase) return;
+  const previous = phase;
   phase = next;
   applyModes();
+  // Only a game that just ended, not a client that starts on the stats screen.
+  if (next === "EndOfGame" && previous !== "None" && option("skipPostGame")) skipPostGame();
 }
 
 function onEnable(utils) {
@@ -327,6 +360,8 @@ function onEnable(utils) {
 
 function onDisable() {
   active = false;
+  clearTimeout(skipTimer);
+  skipTimer = null;
   unsubscribe?.();
   unsubscribe = null;
   for (const restore of restores.reverse()) {

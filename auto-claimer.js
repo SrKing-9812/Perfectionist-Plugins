@@ -1,5 +1,5 @@
 const PLUGIN_ID = "auto-claimer";
-const version = "1.4.0";
+const version = "1.5.0";
 
 const SWEEP_DEBOUNCE_MS = 400;
 const CLAIM_COOLDOWN_MS = 5 * 60 * 1000;
@@ -17,6 +17,9 @@ const STORE_READY_URI = "/lol-store/v1/store-ready";
 const CATALOG_URI = "/lol-store/v1/catalog";
 const BUY_URI = "/lol-purchase-widget/v2/purchaseItems";
 const OWNED_CHAMPIONS_URI = "/lol-champions/v1/owned-champions-minimal";
+const GRANTS_URI = "/lol-rewards/v1/grants";
+const LOOT_MILESTONE_COUNTERS_URI = "/lol-loot/v1/milestones/counters";
+const SKILL_TREE_URI = "/lol-tft-skill-tree/v1/skill-tree";
 // Champion shards (CHAMPION_RENTAL_<id>) and permanents (CHAMPION_<id>). Skins, wards and the rest never match.
 const CHAMPION_LOOT = /^CHAMPION_(?:RENTAL_)?\d+$/;
 
@@ -112,6 +115,58 @@ async function sweepTftPasses() {
       stamp(`tftpass:${passId}`);
       await sendJson("PUT", `/lol-tft-pass/v1/pass/${passId}/milestone/claimAllRewards`).catch(() => {});
     }
+  }
+}
+
+// Rewards that wait for a pick. Only claimed when there is nothing to choose:
+// "ALL" groups, or "SELECTION" groups that allow taking every option. Random and real choices are left alone.
+async function sweepGrants() {
+  const grants = await getJson(GRANTS_URI);
+  if (!Array.isArray(grants)) return;
+  for (const grant of grants) {
+    const info = grant?.info;
+    const group = grant?.rewardGroup;
+    if (!info?.id || info.status !== "PENDING_SELECTION" || !group) continue;
+    const ids = (Array.isArray(group.rewards) ? group.rewards : []).map((reward) => reward?.id).filter(Boolean);
+    if (ids.length === 0) continue;
+    const config = group.selectionStrategyConfig ?? {};
+    const noChoice =
+      group.rewardStrategy === "ALL" ||
+      (group.rewardStrategy === "SELECTION" && ids.length <= (config.maxSelectionsAllowed ?? 0) && ids.length >= (config.minSelectionsAllowed ?? 0));
+    if (!noChoice || !ready(`grant:${info.id}`, CLAIM_COOLDOWN_MS)) continue;
+    stamp(`grant:${info.id}`);
+    await sendJson("POST", `${GRANTS_URI}/${info.id}/select`, {
+      grantId: info.id,
+      rewardGroupId: info.rewardGroupId ?? group.id,
+      selections: ids,
+    }).catch(() => {});
+  }
+}
+
+// Bonus rewards for opening enough of one loot item. The claim takes no choice.
+async function sweepLootMilestones() {
+  const counters = await getJson(LOOT_MILESTONE_COUNTERS_URI);
+  if (!Array.isArray(counters)) return;
+  for (const counter of counters) {
+    const id = counter?.lootMilestonesId;
+    const pending = Array.isArray(counter?.readyToClaimMilestones) ? counter.readyToClaimMilestones.length : 0;
+    if (!id || pending === 0 || !ready(`milestone:${id}`, CLAIM_COOLDOWN_MS)) continue;
+    stamp(`milestone:${id}`);
+    await sendJson("POST", `/lol-loot/v1/milestones/${encodeURIComponent(id)}/claim`).catch(() => {});
+  }
+}
+
+// TFT event skill tree: each rank's reward is claimed by its 1-based rank number, as the TFT tab does.
+async function sweepSkillTree() {
+  const tree = await getJson(SKILL_TREE_URI).catch(() => null);
+  const ranks = tree?.eventSkillTree?.ranks;
+  if (!Array.isArray(ranks)) return;
+  for (let index = 0; index < ranks.length; index += 1) {
+    if (ranks[index]?.state !== "kClaimable") continue;
+    const rank = index + 1;
+    if (!ready(`skilltree:${rank}`, CLAIM_COOLDOWN_MS)) continue;
+    stamp(`skilltree:${rank}`);
+    await sendJson("PUT", `/lol-tft-skill-tree/v1/skill-tree-rank/${rank}/claim-rewards`).catch(() => {});
   }
 }
 
@@ -281,6 +336,9 @@ async function runClaims() {
     await sweepEvents().catch(() => {});
     await sweepMissions().catch(() => {});
     await sweepTftPasses().catch(() => {});
+    await sweepGrants().catch(() => {});
+    await sweepLootMilestones().catch(() => {});
+    await sweepSkillTree().catch(() => {});
     if (on("openLoot") && (on("openMystery") || on("openChests"))) await sweepLoot().catch(() => {});
     if (on("disenchantOwned")) await sweepDisenchant().catch(() => {});
   } finally {
@@ -312,7 +370,7 @@ function onEnable(utils) {
   const shopPush = () => {
     if (on("buy1Be")) scheduleShop();
   };
-  for (const uri of [EVENTS_URI, MISSIONS_URI, TFT_PASS_URI, TFT_PASSES_URI, LOOT_URI]) {
+  for (const uri of [EVENTS_URI, MISSIONS_URI, TFT_PASS_URI, TFT_PASSES_URI, LOOT_URI, GRANTS_URI, LOOT_MILESTONE_COUNTERS_URI, SKILL_TREE_URI]) {
     try {
       const off = api.subscribe(uri, claimPush);
       if (off) unsubscribes.push(off);
@@ -368,25 +426,25 @@ export function init() {
         {
           key: "buy1Be",
           label: "Auto-buy 1 BE shop items",
-          description: "Instantly buys items Riot lists in the shop for 1 BE (wards, icons, emotes, bundles).",
+          description: "Buys shop items that cost 1 BE.",
           default: false,
         },
         {
           key: "openLoot",
           label: "Auto-open loot",
-          description: "Master switch for opening loot automatically. Choose what to include below.",
+          description: "Choose what to open below.",
           default: false,
           children: [
             {
               key: "openMystery",
               label: "Include mystery items",
-              description: "Mystery icons, mystery ward skins, mystery emotes, mystery skins and other random-reward items.",
+              description: "Mystery icons, wards, emotes and skins.",
               default: false,
             },
             {
               key: "openChests",
               label: "Include Hextech Chests",
-              description: "Hextech Chests, opened with your keys when one is required.",
+              description: "Uses your keys when a chest needs one.",
               default: false,
             },
           ],
@@ -394,8 +452,7 @@ export function init() {
         {
           key: "disenchantOwned",
           label: "Disenchant owned champions",
-          description:
-            "Turns champion shards and permanents of champions you already own into Blue Essence. Shards of champions you don't own are kept. This can't be undone.",
+          description: "Turns champions you already own into Blue Essence. Can't be undone.",
           default: false,
         },
       ],

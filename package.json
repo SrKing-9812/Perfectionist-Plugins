@@ -16,7 +16,8 @@
     "./dodge-helper.js": "./dodge-helper.js",
     "./auto-accept.js": "./auto-accept.js",
     "./status-switcher.js": "./status-switcher.js",
-    "./better-limits.js": "./better-limits.js"
+    "./better-limits.js": "./better-limits.js",
+    "./last-seen.js": "./last-seen.js"
   },
   "files": [
     "perfectionist-utils.js",
@@ -29,7 +30,8 @@
     "dodge-helper.js",
     "auto-accept.js",
     "status-switcher.js",
-    "better-limits.js"
+    "better-limits.js",
+    "last-seen.js"
   ],
   "repository": {
     "type": "git",

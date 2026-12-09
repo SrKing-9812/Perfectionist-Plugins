@@ -18,15 +18,16 @@ Built for [Pengu Loader](https://pengu.lol)
 
 | Plugin | What it does |
 | --- | --- |
-| 🚀 **BetterClient** | Makes the client lighter and smoother without changing how it looks. Optional **Performance mode** for weaker PCs. |
+| 🚀 **BetterClient** | Makes the client lighter and smoother without changing how it looks. Can also skip the post-game screen. |
 | 🛡️ **Ban Blocker** | Adds a **BLOCK** button to teammates in champ select. A blocked teammate can't ban the champion they hover. |
 | 🔓 **Unlock Profile Skins** | Unlocks every skin in the **Set profile background** window. |
 | 🎨 **Hide Unowned Skins** | Shows only the skins you own in the champ select skin carousel. |
 | ✅ **Auto Accept** | Accepts the match for you when the ready check pops up. |
 | 🟢 **Status Switcher** | Click your status icon to pick **Online**, **Away**, **Mobile** or **Offline**. Offline also hides your lobby and game. |
+| 🕒 **Last Seen** | Shows how long ago your offline friends played their last game. |
 | 🚪 **Dodge Helper** | Adds a **DODGE** button to champ select showing the LP and lockout your next dodge costs. |
-| 🎁 **Auto Claimer** | Claims event, mission and TFT pass rewards as soon as they're ready. Can also buy 1 BE items, open loot and disenchant champions you own. |
-| ✍️ **BetterLimits** | Write a much longer status, with line breaks, from a pen in the status box. |
+| 🎁 **Auto Claimer** | Claims event, mission, pass and loot rewards as soon as they're ready. Can also buy 1 BE items, open loot and disenchant champions you own. |
+| ✍️ **BetterLimits** | Longer statuses and chat messages, and a warning before chat drops your messages. |
 | 📬 **Auto Read** | Marks quests, loot and client notices as read, so no badge stays lit. |
 
 ## Install
