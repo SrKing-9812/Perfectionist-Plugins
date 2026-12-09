@@ -7,7 +7,7 @@ const TAB_TITLE = "Perfectionism";
 const GROUP_TITLE = "Plugins";
 const OPEN_CLASS = "perf-plugins-open";
 
-export const version = "2.5.1";
+export const version = "2.6.0";
 
 const PKG = "perfectionist-plugins";
 const CDN = "https://cdn.jsdelivr.net/npm";
@@ -60,6 +60,14 @@ const BUNDLED_MODULES = [
     description: "Accepts the match for you when the ready check pops up.",
   },
   {
+    id: "status-switcher",
+    file: "status-switcher.js",
+    name: "Status Switcher",
+    version: "1.0.0",
+    description:
+      "Click your status icon to pick Online, Away, Mobile or Offline. Your pick sticks through lobbies and games. Offline also hides your lobby, queue and champion. The Riot Client can still show you online for a moment when it logs in.",
+  },
+  {
     id: "dodge-helper",
     file: "dodge-helper.js",
     name: "Dodge Helper",
@@ -71,15 +79,22 @@ const BUNDLED_MODULES = [
     id: "auto-claimer",
     file: "auto-claimer.js",
     name: "Auto Claimer",
-    version: "1.3.0",
+    version: "1.4.0",
     description:
-      "Claims rewards for you as soon as they are ready: event tracks, missions and the TFT Battle Pass. Optional extras can also buy 1 BE shop items and open mystery loot and chests.",
+      "Claims rewards for you as soon as they are ready: event tracks, missions and the TFT Battle Pass. Optional extras can also buy 1 BE shop items, open mystery loot and chests, and disenchant champions you already own.",
+  },
+  {
+    id: "better-limits",
+    file: "better-limits.js",
+    name: "BetterLimits",
+    version: "1.0.0",
+    description: "Lifts limits the client puts on you. Adds a pen to the status box for longer statuses with line breaks.",
   },
   {
     id: "auto-read",
     file: "auto-read.js",
     name: "Auto Read",
-    version: "1.3.0",
+    version: "1.3.1",
     description: "Marks quests, loot, Clash, TFT and client notices as read for you, so no badge or dot stays lit.",
   },
 ];
@@ -306,7 +321,9 @@ function registerPlugin(definition) {
     console.warn(`[Perfectionism] ${name} is already registered.`);
     return;
   }
-  const entry = { id, name, description, version, options, onEnable, onDisable, onOptionChange, active: false };
+  // The description shown in the settings page lives in BUNDLED_MODULES, so it is written in one place only.
+  const text = description || moduleById(id)?.description || "";
+  const entry = { id, name, description: text, version, options, onEnable, onDisable, onOptionChange, active: false };
   registry.set(id, entry);
   applyLifecycle(entry, isPluginEnabled(id));
   refreshPanel();
@@ -1122,11 +1139,11 @@ function refreshPanel() {
   const current = document.getElementById(PANEL_ID);
   if (!current) return;
   const top = panelScrollTop(current);
-  const focused = document.activeElement?.closest?.(`#${PANEL_ID} .perf-toolbar`) ? document.activeElement : null;
+  const focused = document.activeElement?.closest?.(`#${PANEL_ID} .perf-tools`) ? document.activeElement : null;
   const next = buildPanel();
   current.replaceWith(next);
   if (panel) panel.element = next;
-  if (focused) next.querySelector(".perf-toolbar input")?.focus();
+  if (focused) next.querySelector(".perf-tools input")?.focus();
   if (!top) return;
   applyScrollTop(next, top);
   requestAnimationFrame(() => applyScrollTop(next, top));

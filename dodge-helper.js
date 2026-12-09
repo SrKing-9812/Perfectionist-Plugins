@@ -589,8 +589,6 @@ export function init() {
     utils.registerPlugin({
       id: PLUGIN_ID,
       name: "Dodge Helper",
-      description:
-        "Adds a DODGE button to champ select (QUIT outside ranked) that leaves cleanly, showing the LP and queue lockout your next dodge will cost.",
       version,
       onEnable,
       onDisable,

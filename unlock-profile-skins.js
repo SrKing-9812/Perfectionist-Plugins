@@ -273,7 +273,6 @@ export function init() {
     utils.registerPlugin({
       id: PLUGIN_ID,
       name: "Unlock Profile Skins",
-      description: "Unlocks every skin in the Set profile background window.",
       version,
       onEnable,
       onDisable,

@@ -23,8 +23,10 @@ Built for [Pengu Loader](https://pengu.lol)
 | 🔓 **Unlock Profile Skins** | Unlocks every skin in the **Set profile background** window. |
 | 🎨 **Hide Unowned Skins** | Shows only the skins you own in the champ select skin carousel. |
 | ✅ **Auto Accept** | Accepts the match for you when the ready check pops up. |
+| 🟢 **Status Switcher** | Click your status icon to pick **Online**, **Away**, **Mobile** or **Offline**. Offline also hides your lobby and game. |
 | 🚪 **Dodge Helper** | Adds a **DODGE** button to champ select showing the LP and lockout your next dodge costs. |
-| 🎁 **Auto Claimer** | Claims event, mission and TFT pass rewards as soon as they're ready. Can also buy 1 BE items and open loot. |
+| 🎁 **Auto Claimer** | Claims event, mission and TFT pass rewards as soon as they're ready. Can also buy 1 BE items, open loot and disenchant champions you own. |
+| ✍️ **BetterLimits** | Write a much longer status, with line breaks, from a pen in the status box. |
 | 📬 **Auto Read** | Marks quests, loot and client notices as read, so no badge stays lit. |
 
 ## Install
@@ -36,9 +38,8 @@ Built for [Pengu Loader](https://pengu.lol)
 
 ## Updates
 
-Perfectionism updates itself. Every time the client starts, the loader checks npm for a newer version and runs it.
-If a new version appears while the client is already open, it downloads it with a progress window and restarts the
-client at a safe moment (never in the middle of a game). You never replace files by hand.
+Perfectionism updates itself. Every time the client starts, the loader checks npm for the newest version and runs it,
+so a new version is picked up the next time you open League. You never replace files by hand.
 
 <br>
 

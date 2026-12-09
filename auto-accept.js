@@ -279,8 +279,6 @@ export function init() {
     utils.registerPlugin({
       id: PLUGIN_ID,
       name: "Auto Accept",
-      description:
-        "Accepts the ready check automatically. Use the Auto Accept switch in the lobby footer to turn it on or off.",
       version,
       onEnable,
       onDisable,

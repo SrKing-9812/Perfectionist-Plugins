@@ -1,5 +1,5 @@
 const PLUGIN_ID = "auto-claimer";
-const version = "1.3.0";
+const version = "1.4.0";
 
 const SWEEP_DEBOUNCE_MS = 400;
 const CLAIM_COOLDOWN_MS = 5 * 60 * 1000;
@@ -16,6 +16,9 @@ const LOOT_URI = "/lol-loot/v1/player-loot";
 const STORE_READY_URI = "/lol-store/v1/store-ready";
 const CATALOG_URI = "/lol-store/v1/catalog";
 const BUY_URI = "/lol-purchase-widget/v2/purchaseItems";
+const OWNED_CHAMPIONS_URI = "/lol-champions/v1/owned-champions-minimal";
+// Champion shards (CHAMPION_RENTAL_<id>) and permanents (CHAMPION_<id>). Skins, wards and the rest never match.
+const CHAMPION_LOOT = /^CHAMPION_(?:RENTAL_)?\d+$/;
 
 let api = null;
 let active = false;
@@ -168,6 +171,41 @@ async function sweepLoot() {
   }
 }
 
+// Champions you own for good (not rented, not free rotation), read from the champion inventory itself.
+// Returns null when it can't be read, so nothing is disenchanted on a guess.
+async function ownedChampionIds() {
+  const list = await getJson(OWNED_CHAMPIONS_URI).catch(() => null);
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const ids = new Set();
+  for (const champion of list) {
+    const ownership = champion?.ownership;
+    if (typeof champion?.id === "number" && ownership?.owned === true && ownership.rental?.rented !== true) ids.add(champion.id);
+  }
+  return ids.size ? ids : null;
+}
+
+// Champion shards and permanents of champions you already own only turn into Blue Essence, so they are
+// disenchanted. Both the loot entry and the champion inventory must agree that the champion is owned.
+async function sweepDisenchant() {
+  const [loot, owned] = await Promise.all([getJson(LOOT_URI), ownedChampionIds()]);
+  if (!Array.isArray(loot) || !owned) return;
+  let actions = 0;
+  for (const item of loot) {
+    if (!active || !on("disenchantOwned") || actions >= MAX_ACTIONS_PER_SWEEP) break;
+    const lootId = item?.lootId;
+    const count = Number(item?.count ?? 0);
+    const championId = Number(item?.storeItemId ?? 0);
+    if (!lootId || count <= 0 || !CHAMPION_LOOT.test(lootId)) continue;
+    if (item.displayCategories !== "CHAMPION" || item.itemStatus !== "OWNED" || !owned.has(championId)) continue;
+    const recipe = item.disenchantRecipeName;
+    if (typeof recipe !== "string" || !/disenchant/i.test(recipe)) continue;
+    if (!ready(`disenchant:${lootId}`, CLAIM_COOLDOWN_MS)) continue;
+    stamp(`disenchant:${lootId}`);
+    actions++;
+    await sendJson("POST", `/lol-loot/v1/recipes/${encodeURIComponent(recipe)}/craft?repeat=${Math.min(count, 50)}`, [lootId]).catch(() => {});
+  }
+}
+
 async function isOwned(inventoryType, itemId) {
   if (!inventoryType || itemId == null) return null;
   const list = await getJson(`/lol-inventory/v2/inventory/${encodeURIComponent(inventoryType)}`).catch(() => null);
@@ -244,6 +282,7 @@ async function runClaims() {
     await sweepMissions().catch(() => {});
     await sweepTftPasses().catch(() => {});
     if (on("openLoot") && (on("openMystery") || on("openChests"))) await sweepLoot().catch(() => {});
+    if (on("disenchantOwned")) await sweepDisenchant().catch(() => {});
   } finally {
     claimRunning = false;
     if (claimQueued) {
@@ -324,7 +363,6 @@ export function init() {
     utils.registerPlugin({
       id: PLUGIN_ID,
       name: "Auto Claimer",
-      description: "Automatically claims battle pass, event and mission rewards the moment they become claimable.",
       version,
       options: [
         {
@@ -352,6 +390,13 @@ export function init() {
               default: false,
             },
           ],
+        },
+        {
+          key: "disenchantOwned",
+          label: "Disenchant owned champions",
+          description:
+            "Turns champion shards and permanents of champions you already own into Blue Essence. Shards of champions you don't own are kept. This can't be undone.",
+          default: false,
         },
       ],
       onEnable,

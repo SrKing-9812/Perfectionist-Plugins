@@ -351,8 +351,6 @@ export function init() {
     utils.registerPlugin({
       id: PLUGIN_ID,
       name: "BetterClient",
-      description:
-        "Makes the client lighter without changing how it looks: pauses videos and animations nobody can see, blocks telemetry, and pauses the client while you are in a game.",
       version,
       options: OPTIONS,
       onEnable,

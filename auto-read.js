@@ -1,5 +1,5 @@
 const PLUGIN_ID = "auto-read";
-const version = "1.3.0";
+const version = "1.3.1";
 
 const SWEEP_DEBOUNCE_MS = 500;
 const ITEM_COOLDOWN_MS = 10 * 60 * 1000;
@@ -25,14 +25,14 @@ const NOTICE_LIST_URIS = [
   "/player-notifications/v1/notifications",
   "/lol-patch/v1/notifications",
   "/patcher/v1/notifications",
-  "/lol-leaver-buster/v1/notifications",
   "/lol-lobby/v2/notifications",
 ];
+// Leaver buster and code of conduct notices are left alone on purpose: they can be the only warning a player
+// gets about a queue penalty or a chat restriction.
 const NOTICE_BULK_DELETES = [
   "/lol-gameflow/v1/early-exit-notifications/eog",
   "/lol-gameflow/v1/early-exit-notifications/missions",
   "/lol-statstones/v1/vignette-notifications",
-  "/lol-player-behavior/v1/code-of-conduct-notification",
 ];
 const CLASH_BULK_ACKS = [
   "/lol-clash/v1/notifications/acknowledge",
@@ -43,7 +43,6 @@ const IDENTITY_NOTICE_TYPES = ["ACHIEVEMENT_TITLE", "SUMMONER_ICON", "REGALIA_BA
 const IDENTITY_ACK_URI = "/lol-inventory/v1/notification/acknowledge";
 const TOKENS_PREFS_URI = "/lol-settings/v2/account/LCUPreferences/lol-customizer-tokens";
 const LEVELUP_PREFS_URI = "/lol-settings/v2/account/LCUPreferences/lol-challenges-latest-level-up";
-const TFT_BATTLE_PASS_URI = "/lol-tft-pass/v1/battle-pass";
 const TFT_HOME_HUB_URI = "/lol-tft/v1/tft/homeHub";
 const TFT_PREFS_URI = "/lol-settings/v2/account/LCUPreferences/lol-tft";
 // The pips on the home screen's activity tabs. The client shows one for every tab that is not in
@@ -253,18 +252,8 @@ async function sweepIdentity() {
   await sendJson("PUT", TOKENS_PREFS_URI, { schemaVersion: 1, data: { lastVisitTime: Date.now() } }).catch(() => {});
 }
 
+// Claiming TFT pass rewards is Auto Claimer's job; this only marks the TFT promo offers as seen.
 async function sweepTft() {
-  const bp = await getJson(TFT_BATTLE_PASS_URI).catch(() => null);
-  if (bp && Array.isArray(bp.milestones) && Array.isArray(bp.bonuses)) {
-    const list = [...bp.milestones, ...bp.bonuses];
-    const claimable = list.some((m) => m && m.status === "CLAIMABLE" && !m.isLocked);
-    const pending = list.some((m) => m && m.isClaimRequestPending);
-    const passId = bp?.info?.passId;
-    if (claimable && !pending && passId && ready("tft-claim", BULK_COOLDOWN_MS)) {
-      stamp("tft-claim");
-      await sendJson("PUT", `/lol-tft-pass/v1/pass/${encodeURIComponent(passId)}/milestone/claimAllRewards`).catch(() => {});
-    }
-  }
   if (!ready("tft-promos", BULK_COOLDOWN_MS)) return;
   const [hub, prefs] = await Promise.all([
     getJson(TFT_HOME_HUB_URI).catch(() => null),
@@ -347,7 +336,6 @@ const URI_CATEGORIES = new Map([
   [RANKED_NOTIF_URI, ["ranked"]],
   [EOS_NOTIF_URI, ["ranked"]],
   ...NOTICE_LIST_URIS.map((uri) => [uri, ["notices"]]),
-  [TFT_BATTLE_PASS_URI, ["tft"]],
   [TFT_HOME_HUB_URI, ["tft"]],
   [TFT_PREFS_URI, ["tft"]],
   [ACTIVITY_PREFS_URI, ["pips"]],
@@ -381,7 +369,7 @@ function onEnable(utils) {
   api = utils;
   active = true;
   cooldowns.clear();
-  for (const uri of [MISSIONS_URI, LOOT_URI, CLASH_FLAGS_URI, REWARDS_GRANTS_URI, LOOT_NOTIF_URI, MASTERY_NOTIF_URI, ...HONOR_NOTICES.map((n) => n.uri), RANKED_NOTIF_URI, EOS_NOTIF_URI, ...NOTICE_LIST_URIS, ...IDENTITY_NOTICE_TYPES.map((type) => `/lol-inventory/v1/notifications/${type}`), TOKENS_PREFS_URI, LEVELUP_PREFS_URI, TFT_BATTLE_PASS_URI, TFT_HOME_HUB_URI, TFT_PREFS_URI, ACTIVITY_PREFS_URI, ACTIVITY_NAV_URI]) {
+  for (const uri of [MISSIONS_URI, LOOT_URI, CLASH_FLAGS_URI, REWARDS_GRANTS_URI, LOOT_NOTIF_URI, MASTERY_NOTIF_URI, ...HONOR_NOTICES.map((n) => n.uri), RANKED_NOTIF_URI, EOS_NOTIF_URI, ...NOTICE_LIST_URIS, ...IDENTITY_NOTICE_TYPES.map((type) => `/lol-inventory/v1/notifications/${type}`), TOKENS_PREFS_URI, LEVELUP_PREFS_URI, TFT_HOME_HUB_URI, TFT_PREFS_URI, ACTIVITY_PREFS_URI, ACTIVITY_NAV_URI]) {
     try {
       const categories = URI_CATEGORIES.get(uri) ?? ALL_CATEGORIES;
       const off = api.subscribe(uri, () => scheduleSweep(categories));
@@ -421,7 +409,6 @@ export function init() {
     utils.registerPlugin({
       id: PLUGIN_ID,
       name: "Auto Read",
-      description: "Automatically marks quests, loot, Clash, TFT and client notices as read so no badge or dot stays lit.",
       version,
       options: [
         {
@@ -433,10 +420,10 @@ export function init() {
             { id: "quests", label: "Quests", description: "Quest and mission badges, including the mission button counter.", default: true },
             { id: "loot", label: "Loot marks", description: "The new mark on freshly earned loot.", default: true },
             { id: "rewards", label: "Rewards", description: "The dot on your avatar for new tokens, titles and banners, plus mastery, honor and loot notifications.", default: true },
-            { id: "tft", label: "TFT tab", description: "Claims claimable TFT pass rewards and marks TFT promo offers as seen so the TFT tab dot stays off.", default: true },
+            { id: "tft", label: "TFT tab", description: "Marks TFT promo offers as seen so the TFT tab dot stays off.", default: true },
             { id: "clash", label: "Clash", description: "Clash tab flags and Clash notifications.", default: true },
             { id: "ranked", label: "Ranked", description: "Ranked, end-of-season and champion mastery notices.", default: true },
-            { id: "notices", label: "Notices", description: "Patch, patcher, leaver buster, lobby, behavior and gameflow notices.", default: true },
+            { id: "notices", label: "Notices", description: "Patch, patcher, lobby and gameflow notices. Leaver buster and code of conduct warnings are always kept.", default: true },
             { id: "pips", label: "Tab pips", description: "Marks the home screen's activity tabs and patch notes as seen, so their new pips go away.", default: true },
           ],
         },

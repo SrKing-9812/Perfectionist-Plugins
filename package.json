@@ -1,6 +1,6 @@
 {
   "name": "perfectionist-plugins",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "description": "Small plugins that fix the annoying parts of League of Legends champ select. Built for Pengu Loader.",
   "type": "module",
   "main": "perfectionist-utils.js",
@@ -14,7 +14,9 @@
     "./auto-read.js": "./auto-read.js",
     "./better-client.js": "./better-client.js",
     "./dodge-helper.js": "./dodge-helper.js",
-    "./auto-accept.js": "./auto-accept.js"
+    "./auto-accept.js": "./auto-accept.js",
+    "./status-switcher.js": "./status-switcher.js",
+    "./better-limits.js": "./better-limits.js"
   },
   "files": [
     "perfectionist-utils.js",
@@ -25,7 +27,9 @@
     "auto-read.js",
     "better-client.js",
     "dodge-helper.js",
-    "auto-accept.js"
+    "auto-accept.js",
+    "status-switcher.js",
+    "better-limits.js"
   ],
   "repository": {
     "type": "git",

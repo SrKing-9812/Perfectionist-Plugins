@@ -48,7 +48,6 @@ export function init() {
     utils.registerPlugin({
       id: PLUGIN_ID,
       name: "Hide Unowned Skins",
-      description: "In champion select, only shows the skins you own for the picked champion.",
       version,
       onEnable,
       onDisable,

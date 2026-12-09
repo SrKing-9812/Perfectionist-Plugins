@@ -468,7 +468,6 @@ export function init() {
     utils.registerPlugin({
       id: PLUGIN_ID,
       name: "Ban Blocker",
-      description: "During bans, blocking a teammate instantly claims the champion they hover to ban.",
       version,
       onEnable,
       onDisable,
