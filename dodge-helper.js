@@ -1,5 +1,5 @@
 const PLUGIN_ID = "dodge-helper";
-export const version = "2.0.0";
+export const version = "2.0.1";
 
 const PHASE_URI = "/lol-gameflow/v1/gameflow-phase";
 const GAMEFLOW_URI = "/lol-gameflow/v1/session";
@@ -60,23 +60,49 @@ const state = {
   penalty: null,
   armed: false,
   busy: false,
-  quitSent: false,
+  dodgeRecorded: false,
   closeOffered: false,
 };
 
 /* ---------------------------------------------------------------------------------------------
- * Dodge tier bookkeeping (per account, local).
+ * Dodge tier bookkeeping (per account).
+ *
+ * Kept in Pengu's DataStore, which is saved to disk at once. The client's localStorage can't be used: the
+ * client page is served from https://127.0.0.1:<port> and that port changes on every launch, so anything in
+ * localStorage is gone the next time League starts (and closing the client is how ranked dodges happen).
+ * localStorage is only a fallback for a Pengu without DataStore.
  * ------------------------------------------------------------------------------------------- */
+
+const hasDataStore = () => typeof DataStore !== "undefined" && typeof DataStore?.get === "function";
+
+function asStore(value) {
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
 
 function readStore() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    if (hasDataStore()) return asStore(DataStore.get(STORE_KEY));
+  } catch {}
+  try {
+    return asStore(localStorage.getItem(STORE_KEY));
   } catch {}
   return {};
 }
 
 function writeStore(store) {
+  try {
+    if (hasDataStore()) {
+      DataStore.set(STORE_KEY, store);
+      return;
+    }
+  } catch {}
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
   } catch {}
@@ -112,8 +138,18 @@ function saveTier(tier, at) {
   writeStore(store);
 }
 
+// One champ select can report the same dodge several ways (our quit, the gameflow's dodge list, the phase
+// change); count it once.
 function recordOwnDodge() {
+  if (state.dodgeRecorded) return;
+  state.dodgeRecorded = true;
   saveTier(Math.min(3, currentTier() + 1), Date.now());
+}
+
+// Raises the stored tier to at least `tier` without lowering it.
+function raiseTier(tier, at) {
+  if (currentTier() >= tier) return;
+  saveTier(tier, at);
 }
 
 // The server tells us the lockout it applied. Its length identifies the tier exactly
@@ -143,6 +179,9 @@ function learnFromPenalty(remainingSeconds) {
       return;
     }
   }
+  // Not fresh enough to tell the tier exactly, but a lockout is still a floor: any lockout means at least
+  // one dodge, and more than 15 minutes left can only be the 30 minute (second dodge) lockout.
+  raiseTier(remaining > 15 * 60 ? 2 : 1, Date.now());
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -336,7 +375,6 @@ async function leave() {
       }, CONFIRM_MS * 2);
       throw new Error(`quit responded ${response.status}`);
     }
-    state.quitSent = true;
     if (!state.queue?.isCustom) recordOwnDodge();
   } catch (error) {
     console.warn("[Dodge Helper] Could not leave champ select:", error);
@@ -350,49 +388,74 @@ async function leave() {
  * Gameflow
  * ------------------------------------------------------------------------------------------- */
 
+// Read fresh every time: the client can be logged into a different account than the last champ select.
 async function loadSummoner() {
-  if (state.summoner) return state.summoner;
   const summoner = await api.lcu.get(SUMMONER_URI).catch(() => null);
-  if (summoner && active) state.summoner = { puuid: summoner.puuid || "", summonerId: summoner.summonerId || 0 };
+  if (!active) return state.summoner;
+  if (summoner && (summoner.puuid || summoner.summonerId)) {
+    state.summoner = { puuid: summoner.puuid || "", summonerId: Number(summoner.summonerId) || 0 };
+  }
   return state.summoner;
 }
 
+// Older versions kept the counts in localStorage, which the client loses on every restart. Move whatever is
+// still there into the DataStore (keeping the newer record of each account).
 function migrateLegacyStore() {
+  if (!hasDataStore()) return;
   try {
-    const legacy = JSON.parse(localStorage.getItem(LEGACY_STORE_KEY) || "null");
-    if (!legacy || typeof legacy !== "object") return;
     const store = readStore();
-    for (const [key, record] of Object.entries(legacy)) {
-      if (!store[key] && typeof record?.tier === "number" && typeof record?.at === "number") store[key] = record;
+    let changed = false;
+    for (const key of [STORE_KEY, LEGACY_STORE_KEY]) {
+      const legacy = asStore(localStorage.getItem(key));
+      for (const [account, record] of Object.entries(legacy)) {
+        if (typeof record?.tier !== "number" || typeof record?.at !== "number") continue;
+        if (store[account] && store[account].at >= record.at) continue;
+        store[account] = record;
+        changed = true;
+      }
+      localStorage.removeItem(key);
     }
-    writeStore(store);
-    localStorage.removeItem(LEGACY_STORE_KEY);
     localStorage.removeItem("perfectionist:dodge-helper:pending:v1");
+    if (changed) writeStore(store);
   } catch {}
+}
+
+function isMe(id) {
+  const me = state.summoner;
+  if (!me || id === undefined || id === null || id === "") return false;
+  if (me.puuid && String(id) === me.puuid) return true;
+  return Boolean(me.summonerId) && Number(id) === me.summonerId;
 }
 
 function applySearchState(search) {
   if (!search || !state.summoner) return;
   for (const error of Array.isArray(search.errors) ? search.errors : []) {
     if (!/DODGE/i.test(String(error?.errorType ?? ""))) continue;
-    const who = Number(error.penalizedSummonerId) || 0;
-    if (who && state.summoner.summonerId && who !== state.summoner.summonerId) continue;
+    const who = error.penalizedSummonerId;
+    if (who && !isMe(who)) continue;
     learnFromPenalty(error.penaltyTimeRemaining);
   }
 }
 
 async function checkPenaltyFromServer() {
+  await loadSummoner();
   const search = await api.lcu.get(SEARCH_STATE_URI).catch(() => null);
   if (active) applySearchState(search);
 }
 
+// A missed lock-in, the client's own quit or a closed client are dodges too; the gameflow names who dodged.
+function applyGameDodge(gameflow) {
+  const ids = gameflow?.gameDodge?.dodgeIds;
+  if (!Array.isArray(ids) || !ids.some(isMe)) return;
+  if (state.queue?.isCustom || queueOf(gameflow)?.isCustom) return;
+  recordOwnDodge();
+}
+
 async function onChampSelectEnded(nextPhase) {
   const gameflow = await api.lcu.get(GAMEFLOW_URI).catch(() => null);
-  const dodgers = (gameflow?.gameDodge?.dodgeIds ?? []).map(Number);
-  const me = Number(state.summoner?.summonerId) || 0;
-  // A missed lock-in or a closed client is a dodge too; the gameflow names who dodged.
-  if (me && dodgers.includes(me) && !state.quitSent && !state.queue?.isCustom) recordOwnDodge();
-  state.quitSent = false;
+  if (!active) return;
+  applyGameDodge(gameflow);
+  // The lockout the server applied shows up in the lobby's search state; it corrects the count.
   if (nextPhase === "Lobby" || nextPhase === "None") setTimeout(() => active && checkPenaltyFromServer(), 1500);
 }
 
@@ -401,12 +464,15 @@ async function onPhase(raw) {
   const phase = typeof raw === "string" ? raw : raw?.data;
   if (typeof phase !== "string" || !phase) return;
   const previous = state.phase;
+  if (phase === previous) return;
   state.phase = phase;
-  if (previous === "ChampSelect" && phase !== "ChampSelect") onChampSelectEnded(phase);
-  if (phase === "ChampSelect" && previous !== "ChampSelect") {
+  if (previous === "ChampSelect") onChampSelectEnded(phase);
+  else if (phase === "Lobby") checkPenaltyFromServer();
+  if (phase === "ChampSelect") {
     disarm();
     state.penalty = null;
-    state.quitSent = false;
+    state.dodgeRecorded = false;
+    state.closeOffered = false;
     await loadSummoner();
     const [gameflow, champSelect] = await Promise.all([
       api.lcu.get(GAMEFLOW_URI).catch(() => null),
@@ -426,7 +492,9 @@ async function onPhase(raw) {
 }
 
 function onGameflow(message) {
-  const queue = queueOf(message?.data ?? message);
+  const gameflow = message?.data ?? message;
+  if (state.phase === "ChampSelect") applyGameDodge(gameflow);
+  const queue = queueOf(gameflow);
   if (!queue) return;
   const changed = !state.queue || queue.id !== state.queue.id || queue.type !== state.queue.type;
   state.queue = queue;
@@ -480,7 +548,7 @@ async function onEnable(utils) {
   if (!active) return;
   const phase = await utils.lcu.get(PHASE_URI).catch(() => null);
   if (!active) return;
-  if (phase === "Lobby" || phase === "None") checkPenaltyFromServer();
+  if (phase === "None") checkPenaltyFromServer();
   if (typeof phase === "string") await onPhase(phase);
 }
 
@@ -509,7 +577,7 @@ function onDisable() {
     penalty: null,
     armed: false,
     busy: false,
-    quitSent: false,
+    dodgeRecorded: false,
     closeOffered: false,
   });
   penaltyToken += 1;

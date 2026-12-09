@@ -1,5 +1,5 @@
 const PLUGIN_ID = "better-client";
-const version = "2.0.0";
+const version = "2.0.1";
 
 const PHASE_URI = "/lol-gameflow/v1/gameflow-phase";
 
@@ -22,7 +22,14 @@ html.${LITE_CLASS} *, html.${LITE_CLASS} *::before, html.${LITE_CLASS} *::after 
   animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
   transition-duration: 0s !important; transition-delay: 0s !important;
   backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-}`;
+}
+/* With no transition there is no transitionend, so overlays the client removes on that event stay behind,
+   invisible but still catching clicks. The store's loading cover (.store-loading) sits over the whole store
+   and swallowed every click on its tabs. Anything fading out is on its way out: let clicks through it. */
+html.${LITE_CLASS} .fade-out, html.${LITE_CLASS} .store-loading.fade-out {
+  pointer-events: none !important;
+}
+html.${LITE_CLASS} .store-loading.fade-out { visibility: hidden !important; }`;
 
 const OPTIONS = [
   {

@@ -7,7 +7,7 @@ const TAB_TITLE = "Perfectionism";
 const GROUP_TITLE = "Plugins";
 const OPEN_CLASS = "perf-plugins-open";
 
-export const version = "2.5.0";
+export const version = "2.5.1";
 
 const PKG = "perfectionist-plugins";
 const CDN = "https://cdn.jsdelivr.net/npm";
@@ -25,7 +25,7 @@ const BUNDLED_MODULES = [
     id: "better-client",
     file: "better-client.js",
     name: "BetterClient",
-    version: "2.0.0",
+    version: "2.0.1",
     description:
       "Makes the client lighter without changing how it looks: stops videos and animations nobody can see, blocks tracking, and pauses the client while you play. Performance mode helps weaker PCs.",
   },
@@ -63,7 +63,7 @@ const BUNDLED_MODULES = [
     id: "dodge-helper",
     file: "dodge-helper.js",
     name: "Dodge Helper",
-    version: "2.0.0",
+    version: "2.0.1",
     description:
       "Adds a DODGE button to champ select (QUIT outside ranked) that leaves cleanly, showing the LP and queue lockout your next dodge will cost.",
   },
