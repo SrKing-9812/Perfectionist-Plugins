@@ -1,5 +1,5 @@
 const PLUGIN_ID = "last-seen";
-export const version = "1.1.1";
+export const version = "1.1.2";
 
 const FRIENDS_URI = "/lol-chat/v1/friends";
 const STORE_KEY = "perfectionist:last-seen:cache";
@@ -15,6 +15,8 @@ const IN_FLIGHT = 3;
 const DECORATE_DEBOUNCE_MS = 120;
 const FRIENDS_RETRY_MS = 2000;
 const FRIENDS_REFRESH_MS = 60 * 1000;
+const FETCH_TIMEOUT_MS = 10 * 1000;
+const REPAINT_MS = 15 * 1000;
 
 const CSS = `
 .${TAG_CLASS} { color: #5b5a56; white-space: nowrap; }
@@ -32,6 +34,7 @@ let observer = null;
 let decorateTimer = null;
 let saveTimer = null;
 let friendsTimer = null;
+let repaintTimer = null;
 let friends = [];
 let friendsByName = new Map();
 let friendsByRiotId = new Map();
@@ -81,9 +84,15 @@ function ago(ms) {
 }
 
 async function getJson(path) {
-  const response = await fetch(path, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error(`${path} responded ${response.status}`);
-  return response.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(path, { headers: { Accept: "application/json" }, signal: controller.signal });
+    if (!response.ok) throw new Error(`${path} responded ${response.status}`);
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function lastLeagueGame(puuid) {
@@ -273,8 +282,7 @@ function startObserver() {
       if (record.type === "attributes") {
         if (!(record.target instanceof Element) || !record.target.matches(`${ROW_SELECTOR}, .status-message-wrapper`)) continue;
       } else {
-        const nodes = [...record.addedNodes, ...record.removedNodes];
-        if (nodes.every(isOurs)) continue;
+        if (record.removedNodes.length === 0 && [...record.addedNodes].every(isOurs)) continue;
         if (!inside(record.target) && ![...record.addedNodes].some(brings)) continue;
       }
       scheduleDecorate();
@@ -300,6 +308,7 @@ function onEnable(utils) {
   } catch {}
   scheduleFriends(0);
   scheduleDecorate();
+  repaintTimer = setInterval(scheduleDecorate, REPAINT_MS);
 }
 
 function scheduleFriends(delay) {
@@ -328,6 +337,8 @@ function onDisable() {
   decorateTimer = null;
   clearTimeout(friendsTimer);
   friendsTimer = null;
+  clearInterval(repaintTimer);
+  repaintTimer = null;
   for (const unwatch of unwatchers) unwatch?.();
   unwatchers = [];
   unsubscribeFriends?.();

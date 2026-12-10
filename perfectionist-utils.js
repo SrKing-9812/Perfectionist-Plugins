@@ -67,7 +67,7 @@ const BUNDLED_MODULES = [
     id: "last-seen",
     file: "last-seen.js",
     name: "Last Seen",
-    version: "1.1.1",
+    version: "1.1.2",
     description: "Shows how long ago your offline friends played their last game.",
   },
   {
@@ -88,7 +88,7 @@ const BUNDLED_MODULES = [
     id: "emporium-buyer",
     file: "emporium-buyer.js",
     name: "Emporium Buyer",
-    version: "1.3.2",
+    version: "1.4.1",
     description: "Adds an Auto-buy panel to the Essence Emporium that buys what you pick with BE in one click.",
   },
   {

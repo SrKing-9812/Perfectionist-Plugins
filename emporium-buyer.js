@@ -1,5 +1,5 @@
 const PLUGIN_ID = "emporium-buyer";
-export const version = "1.3.2";
+export const version = "1.4.1";
 
 const STORE_KEY = "perfectionist:emporium-buyer";
 const CHECK_MS = 800;
@@ -74,6 +74,7 @@ const CSS = `
   font-family: "LoL Body", "Spiegel", Arial, sans-serif !important; color: #f0e6d2 !important; font-size: 13px !important; }
 #${BAR_ID} button { flex: 0 0 auto !important; }
 .perf-eb-set-mode .items-grid .item:not(.disabled) { cursor: copy !important; }
+.items-grid .item.perf-eb-bought { opacity: 0.3 !important; pointer-events: none !important; transition: opacity 0.2s !important; }
 .sidebar-content.perf-eb-scroll { overflow-y: auto !important; overflow-x: hidden !important; box-sizing: border-box !important;
   height: 100% !important; max-height: 100% !important; padding-bottom: 28px !important; }
 .sidebar-content.perf-eb-scroll { margin-left: 27px !important; margin-right: 0 !important; width: calc(100% - 44px) !important; }
@@ -95,6 +96,10 @@ let barTimer = null;
 let confirming = false;
 let running = false;
 let stopRequested = false;
+const queue = [];
+const prefetched = new Map();
+const PREFETCH_MS = 20 * 1000;
+const pendingIds = new Set();
 let champsOpen = false;
 let champFilter = "";
 let status = { text: "", error: false };
@@ -243,6 +248,29 @@ async function beOption(item) {
   return null;
 }
 
+function prefetch(items) {
+  const now = Date.now();
+  for (const item of items) {
+    const hit = prefetched.get(item.itemId);
+    if (hit && now - hit.at < PREFETCH_MS) continue;
+    prefetched.set(item.itemId, { at: now, promise: beOption(item) });
+  }
+}
+
+function checkedOption(item) {
+  const hit = prefetched.get(item.itemId);
+  prefetched.delete(item.itemId);
+  return hit && Date.now() - hit.at < PREFETCH_MS ? hit.promise : beOption(item);
+}
+
+function markBought(doc) {
+  if (!doc) return;
+  for (const tile of doc.querySelectorAll(".items-grid .item:not(.perf-eb-bought)")) {
+    const item = itemFromTile(tile);
+    if (item && boughtIds.has(item.itemId)) tile.classList.add("perf-eb-bought");
+  }
+}
+
 async function wallet() {
   const data = await api.lcu.get(WALLET_URI).catch(() => null);
   const value = data?.lol_blue_essence ?? data;
@@ -328,6 +356,18 @@ function refreshStore() {
   frame?.contentWindow?.postMessage({ type: "RClientWindowMessenger", messageType: "lcuPawModalSuccess", data: { transactionIds: [] } }, "*");
 }
 
+function startPurchases(items) {
+  const fresh = items.filter((item) => !pendingIds.has(item.itemId) && !boughtIds.has(item.itemId));
+  if (!fresh.length) return false;
+  for (const item of fresh) pendingIds.add(item.itemId);
+  if (running) {
+    queue.push(fresh);
+    return true;
+  }
+  runPurchases(fresh);
+  return true;
+}
+
 async function runPurchases(items) {
   running = true;
   stopRequested = false;
@@ -340,7 +380,7 @@ async function runPurchases(items) {
   try {
     const ready = [];
     setStatus(`Checking ${items.length} ${items.length === 1 ? "item" : "items"}…`);
-    const details = await Promise.all(items.map((item) => beOption(item)));
+    const details = await Promise.all(items.map((item) => checkedOption(item)));
     for (let index = 0; index < items.length; index++) {
       const item = items[index];
       const detail = details[index];
@@ -371,6 +411,8 @@ async function runPurchases(items) {
       const done = new Set(
         (receipt?.items ?? []).filter((line) => line?.transactionId).map((line) => line.itemKey?.itemId),
       );
+      for (const id of done) boughtIds.add(id);
+      markBought(storeFrame());
       const missing = await stillMissing(batch.filter((entry) => !done.has(entry.item.itemId)));
       for (const entry of batch) {
         if (!missing.includes(entry)) {
@@ -392,18 +434,26 @@ async function runPurchases(items) {
     }
   } finally {
     running = false;
+    for (const item of items) pendingIds.delete(item.itemId);
   }
+  markBought(storeFrame());
   if (bought > 0) refreshStore();
   const parts = [`Bought ${bought} for ${formatBe(spent)}.`];
   if (skipped) parts.push(`${skipped} skipped.`);
   if (budgetHit) parts.push(`Stopped to keep ${formatBe(settings.keepBe)}.`);
-  if (stopRequested) parts.unshift("Stopped.");
+  const stopped = stopRequested;
+  if (stopped) {
+    parts.unshift("Stopped.");
+    for (const next of queue.splice(0)) for (const item of next) pendingIds.delete(item.itemId);
+  }
   stopRequested = false;
   setStatus(parts.join(" "));
   tick();
+  if (!stopped && active && queue.length) runPurchases(queue.shift());
 }
 
 function setStatus(text, error = false) {
+  if (running && queue.length) text += ` ${queue.length} more queued.`;
   status = { text, error };
   const doc = storeFrame();
   const node = doc?.querySelector(`#${PANEL_ID} .perf-eb-status`);
@@ -414,7 +464,7 @@ function setStatus(text, error = false) {
   const bar = doc?.getElementById(BAR_ID);
   if (bar && bar.dataset.mode === "progress") {
     bar.querySelector(".perf-eb-bar-text").textContent = text;
-    if (!running) {
+    if (!running && !queue.length) {
       bar.querySelectorAll("button").forEach((b) => b.remove());
       hideBarSoon();
     }
@@ -510,7 +560,7 @@ function render(doc, state) {
   if (confirming) {
     makeButton(doc, buttons, `Confirm ${formatBe(total)}`, () => {
       cancelConfirm();
-      runPurchases(items);
+      startPurchases(items);
     }, "perf-eb-confirm");
     makeButton(doc, buttons, "Cancel", () => {
       cancelConfirm();
@@ -520,6 +570,7 @@ function render(doc, state) {
   }
   const label = items.length ? `Buy ${items.length} · ${formatBe(total)}` : "Nothing to buy";
   const buy = makeButton(doc, buttons, label, () => {
+    prefetch(items);
     confirming = true;
     clearTimeout(confirmTimer);
     confirmTimer = setTimeout(() => {
@@ -706,10 +757,6 @@ async function onTileClick(event) {
   event.preventDefault();
   event.stopPropagation();
   event.stopImmediatePropagation();
-  if (running) {
-    showBar(doc, "Already buying. Wait for it to finish or stop it.", { error: true });
-    return;
-  }
   const parents = await loadChromaParents();
   const skin = parents.get(item.itemId);
   if (!skin) {
@@ -728,6 +775,14 @@ async function onTileClick(event) {
     showBar(doc, `You already have every ${skin.name} chroma the Emporium sells.`);
     return;
   }
+  if (running) {
+    if (!startPurchases(set)) return;
+    const label = doc.querySelector(`#${BAR_ID} .perf-eb-bar-text`);
+    if (label) label.textContent = `Queued ${skin.name}. ${queue.length} waiting.`;
+    else showBar(doc, `Queued ${skin.name}. ${queue.length} waiting.`);
+    return;
+  }
+  prefetch(set);
   const total = set.reduce((sum, i) => sum + i.sale.ip, 0);
   const noun = set.length === 1 ? "chroma" : "chromas";
   const be = await wallet();
@@ -738,10 +793,10 @@ async function onTileClick(event) {
       showBar(doc, `Buying ${set.length} ${skin.name} ${noun} (${formatBe(total)}) would take you under your ${keep} minimum. Lower "Keep at least" to buy them.`, { error: true });
       return;
     }
-    showBar(doc, `Only ${fits.n} of ${set.length} ${skin.name} chromas fit above your ${keep} minimum. Buy those ${fits.n} for ${formatBe(fits.sum)}?`, { confirm: () => runPurchases(set) });
+    showBar(doc, `Only ${fits.n} of ${set.length} ${skin.name} chromas fit above your ${keep} minimum. Buy those ${fits.n} for ${formatBe(fits.sum)}?`, { confirm: () => startPurchases(set) });
     return;
   }
-  showBar(doc, `Buy ${set.length} ${skin.name} ${noun} for ${formatBe(total)}?`, { confirm: () => runPurchases(set) });
+  showBar(doc, `Buy ${set.length} ${skin.name} ${noun} for ${formatBe(total)}?`, { confirm: () => startPurchases(set) });
 }
 
 function hookDoc(doc) {
@@ -856,6 +911,7 @@ function onEnable(utils) {
   api = utils;
   active = true;
   loadSettings();
+  loadChromaParents().catch(() => {});
   lastSignature = "";
   checkTimer = setInterval(poll, CHECK_MS);
   poll();
