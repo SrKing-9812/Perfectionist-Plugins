@@ -2,9 +2,6 @@ export const version = "2.0.0";
 
 const PLUGIN_ID = "unlock-profile-skins";
 
-// The "Set profile background" window is the rcp-fe-lol-skins-picker client plugin, and nothing else in the
-// client uses it. Its data binding is private to it, so unlocking the data there changes this window only:
-// Collection, champ select, the store and loot keep seeing the real inventory.
 const PICKER_PLUGIN = "rcp-fe-lol-skins-picker";
 const CHAMPIONS_PATH = /^\/lol-champions\/v1\/inventories\/\d+\/champions$/;
 const MINIMAL_PATH = /^\/lol-champions\/v1\/inventories\/\d+\/champions-minimal$/;
@@ -89,9 +86,6 @@ function variantLabel(overlays) {
   return "Variant";
 }
 
-// Signature/event skins keep their colour variants as augments with tile overlays on one tier. Split each
-// overlay variant into its own tile so every variant can be picked; the fake ids are mapped back to the real
-// tier id when the profile saves the choice (see wrapSelectSkin).
 function splitVariantTiers(skin) {
   const tiers = skin?.questSkinInfo?.tiers;
   if (!Array.isArray(tiers)) return;
@@ -147,8 +141,6 @@ function unlockChampions(data) {
   const out = cloneData(data).filter((champion) => !(typeof champion?.id === "number" && champion.id >= SHADOW_CHAMPION_ID));
   for (const champion of out) {
     if (!champion || typeof champion !== "object") continue;
-    // The picker copies the champion's ownership onto its base skin and every tier, so an unowned
-    // champion would hide all of its skins. Unlock the champion too (only inside this window).
     unlockItem(champion);
     for (const skin of Array.isArray(champion.skins) ? champion.skins : []) unlockSkin(skin);
   }

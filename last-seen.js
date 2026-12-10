@@ -9,12 +9,6 @@ const HOVERCARD_SELECTOR = ".hover-card-availability";
 const TAG_CLASS = "perf-ls-ago";
 const CARD_CLASS = "perf-ls-card";
 
-// Riot keeps no "last online" time for friends, but every finished game is in their match history.
-// The newest League or TFT game is the closest thing to when they were last on.
-//
-// The client answers match history requests one at a time (about half a second each), however many are sent,
-// so speed comes from asking less: times are kept between launches and shown at once, the friends you can see
-// are asked first, League is asked for everyone before TFT, and a time is only asked again once it is old.
 const FRESH_MS = 30 * 60 * 1000;
 const RETRY_MS = 5 * 60 * 1000;
 const IN_FLIGHT = 3;
@@ -41,9 +35,7 @@ let friendsTimer = null;
 let friends = [];
 let friendsByName = new Map();
 let friendsByRiotId = new Map();
-// puuid -> { lol, tft, lolChecked, tftChecked, failed }; lol and tft are when that last game ended, 0 for none.
 let cache = new Map();
-// Visible friends first, then every other offline friend, then TFT for everyone.
 const jobs = { high: [], low: [], tft: [] };
 const pending = new Set();
 let running = 0;
@@ -114,13 +106,11 @@ function stale(checked, failed) {
   return !checked || Date.now() - checked > (failed ? RETRY_MS : FRESH_MS);
 }
 
-// League first for everyone, then TFT: one answer per friend shows up quickly, TFT only refines it.
 function want(puuid, priority) {
   if (!puuid) return;
   const entry = cache.get(puuid) ?? {};
   const lolKey = `lol:${puuid}`;
   if (pending.has(lolKey)) {
-    // Already waiting in the background: move it up when the friend is on screen.
     const at = priority === "high" ? jobs.low.indexOf(lolKey) : -1;
     if (at >= 0) jobs.high.push(...jobs.low.splice(at, 1));
   } else if (stale(entry.lolChecked, entry.failed)) {
@@ -185,11 +175,9 @@ function setFriends(list) {
     }
     if (friend.gameName && friend.gameTag) byRiotId.set(`${friend.gameName}#${friend.gameTag}`.toLowerCase(), friend);
   }
-  // Two friends with the same name can't be told apart from a row, so neither gets a time there.
   for (const name of duplicates) byName.delete(name);
   friendsByName = byName;
   friendsByRiotId = byRiotId;
-  // Fetch every offline friend in the background, so scrolling or opening a group shows times right away.
   for (const friend of list) if (friend?.availability === "offline") want(friend.puuid, "low");
   scheduleDecorate();
 }
@@ -228,7 +216,6 @@ function decorateRows() {
     if (friend && isOffline(friend)) want(friend.puuid, "high");
     paint(wrapper, TAG_CLASS, showInList && friend ? label(friend) : null);
   }
-  // A row that is not offline any more must never keep a time.
   for (const tag of document.querySelectorAll(`.${TAG_CLASS}`)) {
     const row = tag.closest(ROW_SELECTOR);
     if (!showInList || !row || !row.classList.contains("offline")) tag.remove();
@@ -266,13 +253,11 @@ function scheduleDecorate() {
 
 const WATCHED = `.lol-social-roster, ${ROW_SELECTOR}, .hover-card-root-container, .hover-card-container, ${HOVERCARD_SELECTOR}`;
 
-// Inside the friends list or a hover card.
 function inside(node) {
   const element = node instanceof Element ? node : node?.parentElement;
   return Boolean(element?.closest(WATCHED));
 }
 
-// A new node that is, or holds, part of the friends list or a hover card.
 function brings(node) {
   return node instanceof Element && Boolean(node.matches(WATCHED) || node.querySelector(WATCHED));
 }
@@ -283,7 +268,6 @@ function isOurs(node) {
 
 function startObserver() {
   observer = new MutationObserver((records) => {
-    // Our own tags change the page too; ignore those so decorating never feeds itself.
     for (const record of records) {
       if (isOurs(record.target)) continue;
       if (record.type === "attributes") {
@@ -297,7 +281,6 @@ function startObserver() {
       return;
     }
   });
-  // Class changes matter: that is how a row turns from offline to online.
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 }
 
@@ -319,8 +302,6 @@ function onEnable(utils) {
   scheduleDecorate();
 }
 
-// At startup chat is often not ready yet and the list comes back empty or fails, so keep asking until it is there.
-// After that, a slow refresh catches presence changes the push missed.
 function scheduleFriends(delay) {
   clearTimeout(friendsTimer);
   friendsTimer = setTimeout(loadFriends, delay);

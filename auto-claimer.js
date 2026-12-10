@@ -25,7 +25,6 @@ const OWNED_CHAMPIONS_URI = "/lol-champions/v1/owned-champions-minimal";
 const GRANTS_URI = "/lol-rewards/v1/grants";
 const LOOT_MILESTONE_COUNTERS_URI = "/lol-loot/v1/milestones/counters";
 const SKILL_TREE_URI = "/lol-tft-skill-tree/v1/skill-tree";
-// Champion shards (CHAMPION_RENTAL_<id>) and permanents (CHAMPION_<id>). Skins, wards and the rest never match.
 const CHAMPION_LOOT = /^CHAMPION_(?:RENTAL_)?\d+$/;
 
 let api = null;
@@ -123,7 +122,6 @@ async function sweepTftPasses() {
   }
 }
 
-// Event daily login rewards (the TFT event hub's "Day N" track). The TFT tab claims these one day at a time.
 async function sweepDailyLogin() {
   const pass = await getJson(DAILY_LOGIN_PASS_URI).catch(() => null);
   const passId = pass?.info?.passId;
@@ -138,7 +136,6 @@ async function sweepDailyLogin() {
   }
 }
 
-// Every 3 key fragments become a Hextech Key. Fragments have no other use.
 async function sweepKeyFragments() {
   const loot = await getJson(LOOT_URI);
   if (!Array.isArray(loot)) return;
@@ -149,8 +146,6 @@ async function sweepKeyFragments() {
   await sendJson("POST", `/lol-loot/v1/recipes/${KEY_FORGE_RECIPE}/craft?repeat=${keys}`, [KEY_FRAGMENT_ID]).catch(() => {});
 }
 
-// Rewards that wait for a pick. Only claimed when there is nothing to choose:
-// "ALL" groups, or "SELECTION" groups that allow taking every option. Random and real choices are left alone.
 async function sweepGrants() {
   const grants = await getJson(GRANTS_URI);
   if (!Array.isArray(grants)) return;
@@ -174,7 +169,6 @@ async function sweepGrants() {
   }
 }
 
-// Bonus rewards for opening enough of one loot item. The claim takes no choice.
 async function sweepLootMilestones() {
   const counters = await getJson(LOOT_MILESTONE_COUNTERS_URI);
   if (!Array.isArray(counters)) return;
@@ -187,7 +181,6 @@ async function sweepLootMilestones() {
   }
 }
 
-// TFT event skill tree: each rank's reward is claimed by its 1-based rank number, as the TFT tab does.
 async function sweepSkillTree() {
   const tree = await getJson(SKILL_TREE_URI).catch(() => null);
   const ranks = tree?.eventSkillTree?.ranks;
@@ -257,8 +250,6 @@ async function sweepLoot() {
   }
 }
 
-// Champions you own for good (not rented, not free rotation), read from the champion inventory itself.
-// Returns null when it can't be read, so nothing is disenchanted on a guess.
 async function ownedChampionIds() {
   const list = await getJson(OWNED_CHAMPIONS_URI).catch(() => null);
   if (!Array.isArray(list) || list.length === 0) return null;
@@ -270,8 +261,6 @@ async function ownedChampionIds() {
   return ids.size ? ids : null;
 }
 
-// Champion shards and permanents of champions you already own only turn into Blue Essence, so they are
-// disenchanted. Both the loot entry and the champion inventory must agree that the champion is owned.
 async function sweepDisenchant() {
   const [loot, owned] = await Promise.all([getJson(LOOT_URI), ownedChampionIds()]);
   if (!Array.isArray(loot) || !owned) return;

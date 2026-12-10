@@ -9,11 +9,8 @@ const PICKABLE_URI = "/lol-champ-select/v1/pickable-champion-ids";
 const CHAMPION_SUMMARY_URI = "/lol-game-data/assets/v1/champion-summary.json";
 const ROWS_SELECTOR = ".summoner-array.your-party";
 
-// A PATCH that the session has not reflected yet is re-sent after this long (the server can drop an intent
-// that lands while the session is mid-update). Kept short: a teammate can lock a ban in a fraction of a second.
 const CONFIRM_MS = 220;
 const MAX_SENDS = 4;
-// Safety net only: the session WebSocket push is the fast path. Polling runs only while a block is active.
 const POLL_MS = 1000;
 
 const BAN_GLYPH_SVG =
@@ -52,7 +49,6 @@ let pickable = null;
 let pickableLoading = false;
 let championNames = null;
 
-// Blocks follow the player, not the seat: swapping positions or pick order moves players between cells.
 const blocked = new Set();
 const cellPlayer = new Map();
 const hoverSince = new Map();
@@ -61,7 +57,6 @@ const refusedUntil = new Map();
 const REFUSED_MS = 1500;
 const badges = new Map();
 
-// What we last asked the server for, and what the user had declared before we took over.
 let sent = { actionId: null, championId: 0, at: 0, count: 0 };
 let userIntent = null;
 let ownsIntent = false;
@@ -102,10 +97,6 @@ function takenByAlly(s, championId) {
   return (s?.myTeam ?? []).some((p) => p.championId === championId && p.cellId !== s.localPlayerCellId);
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Decision engine: runs synchronously on every session push and fires the PATCH in the same tick.
- * ------------------------------------------------------------------------------------------- */
-
 function pickThreat(s, actions) {
   const me = s.localPlayerCellId;
   const now = performance.now();
@@ -127,8 +118,6 @@ function pickThreat(s, actions) {
       best = candidate;
       continue;
     }
-    // Prefer bans that are live right now, then keep the champion we already hold (no flip-flopping),
-    // then the most recent hover (the one most likely to be locked next).
     const score = (c) => (c.inProgress ? 4 : 0) + (c.championId === sent.championId ? 2 : 0);
     const diff = score(candidate) - score(best);
     if (diff > 0 || (diff === 0 && candidate.since > best.since)) best = candidate;
@@ -150,8 +139,6 @@ function patch(actionId, championId) {
   })
     .then((response) => {
       if (response.ok || !active) return;
-      // The server refused this champion for us (not owned, disabled, mid-update...). Back off briefly and
-      // let the next evaluation protect another hovered champion if there is one.
       refusedUntil.set(championId, performance.now() + REFUSED_MS);
       if (session) evaluate(session);
       renderBadges();
@@ -188,8 +175,6 @@ function evaluate(s) {
     return;
   }
 
-  // Nothing to protect any more. Once the blocked teammates are done banning, give the user back the pick
-  // they had declared before we stepped in.
   if (!ownsIntent || restoreDone) return;
   const blockedBansLeft = actions.some((a) => a.type === "ban" && !a.completed && isBlockedCell(a.actorCellId));
   if (blockedBansLeft && blocked.size) return;
@@ -198,11 +183,6 @@ function evaluate(s) {
   if (current === sent.championId && userIntent !== null && userIntent !== current) patch(myPick.id, userIntent);
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Session handling
- * ------------------------------------------------------------------------------------------- */
-
-// Identifies one champ select. It must not change when players swap seats, or the blocks would be lost.
 function keyOf(s) {
   if (Number(s?.gameId) > 0) return `game:${s.gameId}`;
   return `team:${(s?.myTeam ?? []).map(playerKey).sort().join(",")}`;
@@ -285,12 +265,6 @@ function syncPolling() {
   }
 }
 
-/* ---------------------------------------------------------------------------------------------
- * UI: one BLOCK badge on every teammate's champion icon while bans are still open.
- * ------------------------------------------------------------------------------------------- */
-
-// Ally rows render in myTeam order (placeholder rows are "removed"). The local player's row (.is-self)
-// confirms the alignment; slot ids are the fallback for layouts where the order differs.
 function allyRows(s) {
   const party = document.querySelector(ROWS_SELECTOR);
   if (!party) return [];
@@ -415,7 +389,6 @@ function renderBadges() {
 }
 
 function onFrame() {
-  // Ember re-renders rows freely; re-attach badges only when one went missing.
   if (!session) return;
   for (const badge of badges.values()) {
     if (!badge.isConnected) {
@@ -425,8 +398,6 @@ function onFrame() {
   }
   if (badges.size === 0 && document.querySelector(ROWS_SELECTOR)) renderBadges();
 }
-
-/* ------------------------------------------------------------------------------------------- */
 
 function onEnable(utils) {
   api = utils;

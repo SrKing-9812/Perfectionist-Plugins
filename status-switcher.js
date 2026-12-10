@@ -8,7 +8,6 @@ const STYLE_ID = "perf-status-switcher-style";
 const MENU_ID = "perf-status-switcher-menu";
 const HITBOX_SELECTOR = ".lol-social-identity .availability-hitbox";
 
-// The client only lets these four stick outside a game (it turns "dnd" back into "away" on its own).
 const MODES = [
   { id: "chat", label: "Online" },
   { id: "away", label: "Away" },
@@ -16,8 +15,6 @@ const MODES = [
   { id: "offline", label: "Offline" },
 ];
 
-// While offline, the presence must not say what you are doing. These are the game fields League puts in it;
-// each is reset to the value it has when you are idle in the client.
 const IDLE_GAME_FIELDS = {
   gameStatus: "outOfGame",
   gameQueueType: "",
@@ -33,7 +30,6 @@ const IDLE_GAME_FIELDS = {
   timeStamp: "",
 };
 
-// Guard against a tug of war with the client: at most this many corrections per window.
 const CORRECTION_LIMIT = 12;
 const CORRECTION_WINDOW_MS = 10000;
 
@@ -113,8 +109,6 @@ function allowCorrection() {
   return true;
 }
 
-// Puts the chosen mode back whenever the client changes it (entering a lobby, a game, logging in...).
-// Online is the client's own behaviour, so it is never enforced.
 async function enforce(me) {
   if (!active || mode === "chat" || correcting || !me || typeof me !== "object") return;
   const body = {};
@@ -151,8 +145,6 @@ async function setMode(next) {
   }
   await putMe(body);
 }
-
-/* Menu */
 
 function closeMenu() {
   document.getElementById(MENU_ID)?.remove();
@@ -209,7 +201,6 @@ function openMenu(hitbox) {
   window.addEventListener("resize", closeMenu);
 }
 
-// Capture phase, before the client's own handler (which only flips between Online and Away).
 function onClick(event) {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -256,7 +247,6 @@ function onDisable() {
   closeMenu();
   removeStyle?.();
   removeStyle = null;
-  // Turning the plugin off hands the status back to the client.
   if (wasHidden) putMe({ availability: "chat" });
   api = null;
 }

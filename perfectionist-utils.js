@@ -85,11 +85,25 @@ const BUNDLED_MODULES = [
     description: "Claims event, daily login, mission, pass and loot rewards as soon as they're ready.",
   },
   {
+    id: "emporium-buyer",
+    file: "emporium-buyer.js",
+    name: "Emporium Buyer",
+    version: "1.3.2",
+    description: "Adds an Auto-buy panel to the Essence Emporium that buys what you pick with BE in one click.",
+  },
+  {
     id: "better-limits",
     file: "better-limits.js",
     name: "BetterLimits",
-    version: "1.2.0",
-    description: "Longer statuses and chat messages, and a warning before chat drops your messages.",
+    version: "2.0.0",
+    description: "Longer statuses and chat messages, a warning before chat drops your messages, and unfriending a whole folder.",
+  },
+  {
+    id: "refund-helper",
+    file: "refund-helper.js",
+    name: "Refund Helper",
+    version: "1.0.0",
+    description: "Adds a Refund all button to Purchase History, shows which purchases are unused, and unsticks refunds that hang.",
   },
   {
     id: "auto-read",
@@ -100,8 +114,6 @@ const BUNDLED_MODULES = [
   },
 ];
 
-// One box per plugin with its Enabled box and Install/Uninstall button, option groups with a caret, and chips.
-// Colours come from the client's own palette and the inputs are the client's own elements.
 const STYLE_CSS = `
 #${PANEL_ID} { display: flex; flex-direction: column; overflow-x: hidden; padding: 15px 20px; position: relative;
   width: calc(100% - 40px); box-sizing: content-box; color: #a09b8c; font-family: var(--font-body, "LoL Body", Arial, sans-serif); }
@@ -157,8 +169,6 @@ const STYLE_CSS = `
 #${PANEL_ID} .perf-chip:disabled:hover { color: #5b5a56; border-color: #1e2328; }
 #${PANEL_ID} .perf-chip--on:disabled:hover { color: #c8aa6e; border-color: #463714; }
 
-/* While the page is open: hide the client's own options pane and tab highlight, and show our breadcrumb.
-   Pure CSS, so nothing the client renders (attributes, text nodes, inline styles) is ever modified. */
 .lol-settings-container.${OPEN_CLASS} .lol-settings-options { display: none !important; }
 .lol-settings-container.${OPEN_CLASS} lol-uikit-navigation-item.lol-settings-nav:not(#${NAV_ID})[active] { color: #c8aa6e !important; cursor: pointer !important; padding-left: var(--perf-nav-pad, 14px) !important; }
 .lol-settings-container.${OPEN_CLASS} lol-uikit-navigation-item.lol-settings-nav:not(#${NAV_ID})[active]:hover { color: #f0e6d2 !important; }
@@ -322,7 +332,6 @@ function registerPlugin(definition) {
     console.warn(`[Perfectionism] ${name} is already registered.`);
     return;
   }
-  // The description shown in the settings page lives in BUNDLED_MODULES, so it is written in one place only.
   const text = description || moduleById(id)?.description || "";
   const entry = { id, name, description: text, version, options, onEnable, onDisable, onOptionChange, active: false };
   registry.set(id, entry);
@@ -449,7 +458,6 @@ async function loadModule(mod) {
 
 async function loadEnabledModules() {
   const wanted = BUNDLED_MODULES.filter((mod) => !mod.core && isInstalled(mod) && isPluginEnabled(mod.id));
-  // Fetch every enabled module in parallel; each one registers itself as soon as it arrives.
   await Promise.all(wanted.map((mod) => loadModule(mod)));
 }
 
@@ -458,11 +466,6 @@ async function loadModules() {
   modulesLoaded = true;
   await loadEnabledModules();
 }
-
-/* ------------------------------------------------------------------------------------------------
- * DOM watching. One shared MutationObserver for every plugin. A frame only inspects the nodes that
- * were added since the last frame, and falls back to a full document query for large re-renders.
- * ---------------------------------------------------------------------------------------------- */
 
 function scheduleScan() {
   if (scanScheduled) return;
@@ -597,10 +600,6 @@ function addStyle(name, css) {
   return () => element.remove();
 }
 
-/* ------------------------------------------------------------------------------------------------
- * LCU helpers
- * ---------------------------------------------------------------------------------------------- */
-
 const LCU_TIMEOUT_MS = 10000;
 
 function lcuGet(path, { ttl = 0 } = {}) {
@@ -687,16 +686,6 @@ function whenRcpReady(name, timeout = 15000) {
   });
 }
 
-/* ------------------------------------------------------------------------------------------------
- * Data binding transforms.
- *
- * Every client plugin (champ select, skins picker, profiles, ...) reads LCU data through its own
- * "identified" DataBinding from rcp-fe-common-libs, and each binding keeps a private ResourceCache.
- * Plugins register a transform for one identifier + path. The transform runs on every value that
- * enters that binding's cache (HTTP reads and WebSocket updates alike), so only that one client
- * plugin sees the modified data. No global fetch/XHR/WebSocket wrapping and no timing windows.
- * ---------------------------------------------------------------------------------------------- */
-
 const bindingRules = new Set();
 const bindingCaches = new Set();
 let bindingSetup = null;
@@ -712,8 +701,6 @@ function rulesFor(owner) {
   return list.length ? list : null;
 }
 
-// Transforms must not mutate their input and must be idempotent: re-applying one to data it already
-// produced gives the same result. That lets cached data be re-transformed in place without keeping a copy.
 function applyRules(rules, path, data) {
   let out = data;
   for (const rule of rules) {
@@ -732,7 +719,6 @@ function applyRules(rules, path, data) {
   return out;
 }
 
-// reload: ask the client to fetch the real data again (used when a transform is removed).
 function rewriteCachedPaths(cache, predicate, reload = false) {
   const data = cache._data;
   if (!(data instanceof Map)) return;
@@ -786,7 +772,6 @@ function setupBindings() {
           const owner = cache.__perfOwner;
           if (owner === undefined) adoptCache(cache, this);
           else if (owner && owner.identifier !== this.options?.identifier) {
-            // Shared cache (static assets): never transform it.
             cache.__perfOwner = null;
             cache.__perfRules = null;
             bindingCaches.delete(cache);
@@ -849,10 +834,6 @@ function transformBinding({ identifier, base = null, match, transform }) {
   };
 }
 
-/* ------------------------------------------------------------------------------------------------
- * Settings page
- * ---------------------------------------------------------------------------------------------- */
-
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -860,7 +841,6 @@ function el(tag, className, text) {
   return node;
 }
 
-// The client's own checkbox element. `label` may be empty (the plugin's Enabled box).
 function buildCheckbox(label, checked, disabled, onChange, title) {
   const box = el("lol-uikit-flat-checkbox");
   if (checked) box.classList.add("checked");
@@ -957,10 +937,13 @@ function buildOptions(mod, locked) {
     caret.setAttribute("role", "button");
     caret.setAttribute("aria-label", `Show ${mod.name} options`);
     const kids = el("div", "perf-opt-children");
-    const childBoxes = option.children.map((child) => buildOptionRow(mod, child, locked || !getOption(mod.id, option.key)));
+    const independent = option.childrenIndependent === true;
+    const childBoxes = option.children.map((child) =>
+      buildOptionRow(mod, child, locked || (!independent && !getOption(mod.id, option.key))),
+    );
     kids.append(...childBoxes);
     const master = buildOptionRow(mod, option, locked, (checked) => {
-      for (const box of childBoxes) setCheckboxDisabled(box, !checked || locked);
+      if (!independent) for (const box of childBoxes) setCheckboxDisabled(box, !checked || locked);
       setOption(mod.id, option.key, checked, false);
     });
     const groupKey = `${mod.id}:${option.key}`;
@@ -1150,10 +1133,6 @@ function refreshPanel() {
   requestAnimationFrame(() => applyScrollTop(next, top));
 }
 
-// The native settings modal is not destroyed when it closes: the client detaches it and re-attaches the
-// same DOM on the next open. While our page is open, a class on the settings container hides the client's
-// options pane and tab highlight and swaps the breadcrumb, all in CSS, so nothing the client renders is
-// ever modified. `panel` holds direct references, so it can be torn down even after the modal is detached.
 let panel = null;
 
 function ownNav() {
@@ -1207,8 +1186,6 @@ function syncPanel() {
   if (nav && nav.getAttribute("active") !== "true") nav.setAttribute("active", "true");
 }
 
-// Runs in the capture phase of a native tab click (before the client handles it), and when the settings
-// modal is detached, so the next open starts clean on the client's own tab.
 function closePanel() {
   if (!panel) return;
   const closing = panel;
@@ -1222,7 +1199,6 @@ function closePanel() {
 }
 
 function keepOwnNavQuiet(nav) {
-  // The uikit navigation bar auto-selects its first item; ours must only light up while our page is open.
   const quiet = new MutationObserver(() => {
     if (!panel && nav.hasAttribute("active")) nav.removeAttribute("active");
   });

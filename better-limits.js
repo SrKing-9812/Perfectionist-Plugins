@@ -1,5 +1,5 @@
 const PLUGIN_ID = "better-limits";
-export const version = "1.2.0";
+export const version = "2.0.0";
 
 const ME_URI = "/lol-chat/v1/me";
 const SETTINGS_URI = "/lol-chat/v1/settings";
@@ -8,19 +8,12 @@ const STYLE_ID = "perf-better-limits-style";
 const BUTTON_CLASS = "perf-bl-open";
 const MODAL_ID = "perf-bl-status-modal";
 
-// The client's own box stops at 25 characters on one line. The chat service takes much longer statuses with
-// line breaks; this is the most the writer lets through.
 const STATUS_LIMIT = 500;
 
-// The chat box stops at 200 characters. Direct messages of 8,000 went through and came back from the chat
-// server's history; 16,000 did not and dropped the conversation, so the limit sits between the two.
-// Lobby, champ select and post-game rooms are left at 200: an oversized message there could drop you from the room.
 const CHAT_LIMIT = 8000;
 const CLIENT_CHAT_LIMIT = "200";
 const CHAT_TEXTAREA_SELECTOR = "lol-social-chat-input textarea.chat-input";
 
-// Riot's chat accepts 30 messages in any rolling 60 seconds. Past that it still answers "sent" and the
-// message shows in your window, but it never reaches anyone. Measured by sending bursts to a friend.
 const RATE_COUNT = 30;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MARGIN_MS = 1000;
@@ -75,8 +68,6 @@ function option(key) {
   return api?.getOption?.(PLUGIN_ID, key) === true;
 }
 
-/* Status writer */
-
 async function saveStatus(text) {
   const response = await fetch(ME_URI, {
     method: "PUT",
@@ -84,7 +75,6 @@ async function saveStatus(text) {
     body: JSON.stringify({ statusMessage: text }),
   });
   if (!response.ok) throw new Error(`status responded ${response.status}`);
-  // The client restores the status from this setting the next time it starts.
   await fetch(SETTINGS_URI, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -147,7 +137,6 @@ async function openModal() {
     count.classList.toggle("perf-bl-full", area.value.length >= STATUS_LIMIT);
   };
   area.addEventListener("input", updateCount);
-  // Keep typing inside the box: the client has global key handlers (chat, hotkeys).
   area.addEventListener("keydown", (event) => event.stopPropagation());
 
   const actions = document.createElement("div");
@@ -185,8 +174,6 @@ async function openModal() {
   area.focus();
 }
 
-// The pen sits in the status menu's own positioned wrapper, over the right end of the input (which already
-// keeps 30px free there), so the client's input element itself is never restyled.
 function placeButton(open, input) {
   const wrapper = open.parentElement;
   if (!wrapper || !input.isConnected) return;
@@ -205,8 +192,6 @@ function decorateInput(input) {
   open.className = BUTTON_CLASS;
   open.title = "Write a longer status";
   open.setAttribute("role", "button");
-  // The status menu closes as soon as its input loses focus, which a normal mouse press would cause before the
-  // click ever lands. Cancelling the press keeps the focus (and the menu) where it is.
   open.addEventListener("mousedown", (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -235,7 +220,6 @@ function applyChatLimit(textarea) {
   if (textarea.getAttribute("maxlength") !== limit) textarea.setAttribute("maxlength", limit);
 }
 
-// Checked again on focus, because the same box switches between conversations of different kinds.
 function onChatFocus(event) {
   const target = event.target;
   if (target instanceof HTMLTextAreaElement && target.matches(CHAT_TEXTAREA_SELECTOR)) applyChatLimit(target);
@@ -253,8 +237,6 @@ function syncChatLimit() {
   }
   for (const textarea of document.querySelectorAll(CHAT_TEXTAREA_SELECTOR)) applyChatLimit(textarea);
 }
-
-/* Chat rate limit */
 
 const sentAt = [];
 let rateTimer = null;
@@ -295,7 +277,6 @@ function renderRateNotices() {
     }
     const html = `<b>Rate limited.</b>&nbsp;Riot would drop it. Send again in&nbsp;<b>${seconds}s</b>`;
     if (notice.innerHTML !== html) notice.innerHTML = html;
-    // Your text stays in the box underneath, untouched, until you can send it.
     const textarea = host.querySelector("textarea.chat-input");
     if (textarea && !textarea.readOnly) {
       textarea.readOnly = true;
@@ -305,7 +286,6 @@ function renderRateNotices() {
   rateTimer = setTimeout(renderRateNotices, Math.min(wait, ((wait - 1) % 1000) + 1));
 }
 
-// Runs before the chat box's own Enter handler. A message that would be dropped is kept in the box instead.
 function onChatKeyDown(event) {
   if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   const target = event.target;
@@ -343,6 +323,164 @@ function syncStatusWriter() {
   unwatchInput = api.watch(STATUS_INPUT_SELECTOR, decorateInput);
 }
 
+const FOLDER_MODAL_ID = "perf-bl-folder-modal";
+const FOLDER_GAP_MS = 300;
+const FOLDER_CSS = `
+#${FOLDER_MODAL_ID} { position: fixed !important; inset: 0 !important; z-index: 100000 !important; display: flex !important;
+  align-items: center !important; justify-content: center !important; background: rgba(1, 10, 19, 0.7) !important; }
+#${FOLDER_MODAL_ID} .perf-bl-fm-box { width: 360px !important; padding: 22px 24px 18px !important; box-sizing: border-box !important;
+  background: #010a13 !important; border: 2px solid transparent !important; border-image: linear-gradient(to bottom, #c8aa6e, #785a28) 1 !important;
+  color: #a09b8c !important; font: 13px/1.45 var(--font-body), sans-serif !important; }
+#${FOLDER_MODAL_ID} h3 { margin: 0 0 10px !important; color: #f0e6d2 !important; font: 700 15px var(--font-display), serif !important;
+  letter-spacing: 1px !important; text-transform: uppercase !important; }
+#${FOLDER_MODAL_ID} .perf-bl-fm-names { max-height: 120px !important; overflow-y: auto !important; margin: 8px 0 14px !important; color: #cdbe91 !important; font-size: 12px !important; }
+#${FOLDER_MODAL_ID} .perf-bl-fm-names::-webkit-scrollbar { width: 3px !important; }
+#${FOLDER_MODAL_ID} .perf-bl-fm-names::-webkit-scrollbar-thumb { background: #785a28 !important; border-radius: 2px !important; }
+#${FOLDER_MODAL_ID} .perf-bl-fm-row { display: flex !important; gap: 10px !important; justify-content: flex-end !important; }
+#${FOLDER_MODAL_ID} button { min-width: 110px !important; padding: 7px 14px !important; cursor: pointer !important; background: #1e2328 !important;
+  border: 2px solid #785a28 !important; color: #cdbe91 !important; font: 700 12px var(--font-display), serif !important;
+  letter-spacing: 1px !important; text-transform: uppercase !important; }
+#${FOLDER_MODAL_ID} button:hover:not(:disabled) { border-color: #c8aa6e !important; color: #f0e6d2 !important; }
+#${FOLDER_MODAL_ID} button.is-danger { border-color: #9c2c2c !important; color: #f0e6d2 !important; }
+#${FOLDER_MODAL_ID} button.is-danger:hover:not(:disabled) { border-color: #e84057 !important; }
+#${FOLDER_MODAL_ID} button:disabled { opacity: 0.5 !important; cursor: default !important; }
+`;
+
+let folderHeaderClick = null;
+let folderMenuPatched = null;
+let folderRemoveStyle = null;
+let folderBusy = false;
+
+function folderHeaderName(header) {
+  return (header.innerText || "").trim().replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/, "").trim().toLowerCase();
+}
+
+function onFolderContextMenu(event) {
+  const header = event.target?.nodeType === 1 ? event.target.closest(".group-header") : null;
+  folderHeaderClick = header ? { name: folderHeaderName(header), at: Date.now() } : null;
+}
+
+async function findFolder(name) {
+  const groups = await fetch("/lol-chat/v1/friend-groups").then((r) => r.json());
+  return (
+    groups.find((g) => !g.isMetaGroup && String(g.name).toLowerCase() === name) ??
+    groups.find((g) => !g.isMetaGroup && g.id === 0 && g.name === "**Default" && name && !groups.some((o) => String(o.name).toLowerCase() === name)) ??
+    null
+  );
+}
+
+function closeFolderModal() {
+  if (folderBusy) return;
+  document.getElementById(FOLDER_MODAL_ID)?.remove();
+}
+
+async function openFolderModal(name) {
+  const folder = await findFolder(name);
+  const friends = folder ? (await fetch("/lol-chat/v1/friends").then((r) => r.json())).filter((f) => f.groupId === folder.id) : [];
+  document.getElementById(FOLDER_MODAL_ID)?.remove();
+  const modal = document.createElement("div");
+  modal.id = FOLDER_MODAL_ID;
+  const box = document.createElement("div");
+  box.className = "perf-bl-fm-box";
+  const title = document.createElement("h3");
+  const text = document.createElement("div");
+  const names = document.createElement("div");
+  names.className = "perf-bl-fm-names";
+  const row = document.createElement("div");
+  row.className = "perf-bl-fm-row";
+  const cancel = document.createElement("button");
+  cancel.textContent = "Cancel";
+  const go = document.createElement("button");
+  go.className = "is-danger";
+  row.append(cancel, go);
+  box.append(title, text, names, row);
+  modal.append(box);
+  document.body.append(modal);
+
+  const shown = folder?.name === "**Default" ? "General" : folder?.name ?? name;
+  title.textContent = `Unfriend ${shown}`;
+  if (!folder || !friends.length) {
+    text.textContent = folder ? "This folder has no friends in it." : "Couldn't find this folder.";
+    go.remove();
+    cancel.textContent = "Close";
+  } else {
+    text.textContent = `This removes all ${friends.length} friend${friends.length === 1 ? "" : "s"} in this folder. You'd have to send them friend requests again to undo it.`;
+    names.textContent = friends.map((f) => (f.gameName ? `${f.gameName}#${f.gameTag}` : f.name)).join(", ");
+    go.textContent = `Unfriend ${friends.length}`;
+  }
+  cancel.addEventListener("click", closeFolderModal);
+  modal.addEventListener("mousedown", (event) => {
+    if (event.target === modal) closeFolderModal();
+  });
+  go.addEventListener("click", async () => {
+    if (folderBusy) return;
+    folderBusy = true;
+    cancel.disabled = true;
+    go.disabled = true;
+    let removed = 0;
+    let failed = 0;
+    for (const friend of friends) {
+      if (!active || !option("folderUnfriend")) break;
+      go.textContent = `Removing ${removed + failed + 1}/${friends.length}…`;
+      try {
+        const res = await fetch(`/lol-chat/v1/friends/${friend.id}`, { method: "DELETE" });
+        if (res.ok) removed += 1;
+        else failed += 1;
+      } catch {
+        failed += 1;
+      }
+      await new Promise((r) => setTimeout(r, FOLDER_GAP_MS));
+    }
+    folderBusy = false;
+    text.textContent = failed ? `Removed ${removed}. ${failed} couldn't be removed; try again in a moment.` : `Removed ${removed} friend${removed === 1 ? "" : "s"}.`;
+    names.textContent = "";
+    go.remove();
+    cancel.disabled = false;
+    cancel.textContent = "Close";
+  });
+}
+
+function patchFolderMenu() {
+  const proto = customElements.get("lol-uikit-context-menu")?.prototype;
+  if (!proto || folderMenuPatched) return;
+  const original = proto.setMenuItems;
+  folderMenuPatched = original;
+  proto.setMenuItems = function (items, ...rest) {
+    const click = folderHeaderClick;
+    let folderMenu = false;
+    if (active && option("folderUnfriend") && click && Date.now() - click.at < 500 && Array.isArray(items)) {
+      folderHeaderClick = null;
+      items = [...items, { label: "Unfriend All", target: {}, action: () => openFolderModal(click.name) }];
+      folderMenu = true;
+    }
+    const result = original.call(this, items, ...rest);
+    if (this.contextMenuElement) this.contextMenuElement.style.minWidth = folderMenu ? "0" : "";
+    return result;
+  };
+}
+
+function unpatchFolderMenu() {
+  const proto = customElements.get("lol-uikit-context-menu")?.prototype;
+  if (proto && folderMenuPatched) proto.setMenuItems = folderMenuPatched;
+  folderMenuPatched = null;
+}
+
+function syncFolderUnfriend() {
+  const on = active && option("folderUnfriend");
+  if (on && !folderRemoveStyle) {
+    folderRemoveStyle = api.addStyle("perf-bl-folder-style", FOLDER_CSS);
+    document.addEventListener("contextmenu", onFolderContextMenu, true);
+    patchFolderMenu();
+  } else if (!on && folderRemoveStyle) {
+    document.removeEventListener("contextmenu", onFolderContextMenu, true);
+    unpatchFolderMenu();
+    folderRemoveStyle?.();
+    folderRemoveStyle = null;
+    folderBusy = false;
+    document.getElementById(FOLDER_MODAL_ID)?.remove();
+  }
+}
+
 function onEnable(utils) {
   api = utils;
   active = true;
@@ -350,6 +488,7 @@ function onEnable(utils) {
   syncStatusWriter();
   syncChatLimit();
   syncRateGuard();
+  syncFolderUnfriend();
 }
 
 function onDisable() {
@@ -360,6 +499,7 @@ function onDisable() {
   closeModal();
   syncChatLimit();
   syncRateGuard();
+  syncFolderUnfriend();
   removeStyle?.();
   removeStyle = null;
   api = null;
@@ -369,6 +509,7 @@ function onOptionChange(key) {
   if (key === "statusWriter") syncStatusWriter();
   if (key === "chatLimit") syncChatLimit();
   if (key === "rateGuard") syncRateGuard();
+  if (key === "folderUnfriend") syncFolderUnfriend();
 }
 
 export function init() {
@@ -389,11 +530,20 @@ export function init() {
           label: "Longer chat messages",
           description: `Up to ${CHAT_LIMIT.toLocaleString("en-US")} characters in direct messages instead of 200.`,
           default: true,
+          childrenIndependent: true,
+          children: [
+            {
+              key: "rateGuard",
+              label: "Rate limit warning",
+              description: `Riot drops messages past ${RATE_COUNT} a minute. Keeps your message and counts down until you can send.`,
+              default: true,
+            },
+          ],
         },
         {
-          key: "rateGuard",
-          label: "Rate limit warning",
-          description: `Riot drops messages past ${RATE_COUNT} a minute. Keeps your message and counts down until you can send.`,
+          key: "folderUnfriend",
+          label: "Folder Unfriend All",
+          description: "Right-click a friends folder to unfriend everyone in it. Asks before removing anyone.",
           default: true,
         },
       ],

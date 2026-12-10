@@ -4,11 +4,8 @@ const version = "2.1.1";
 const PHASE_URI = "/lol-gameflow/v1/gameflow-phase";
 const PLAY_AGAIN_URI = "/lol-lobby/v2/play-again";
 const DISMISS_STATS_URI = "/lol-end-of-game/v1/state/dismiss-stats";
-// Gives the client a moment to settle into the stats screen before leaving it.
 const SKIP_POSTGAME_DELAY_MS = 1500;
 
-// The client reports UI events, metrics and traces through these local endpoints and through Datadog RUM.
-// None of it is needed for the client to work; blocked calls get an empty 200 so callers carry on.
 const TELEMETRY_LOCAL = /^\/(?:telemetry\/|lol-telemetry\/|tracing\/v1\/|riotclient\/addorupdatemetric|lol-rms\/v1\/telemetry|error-monitor\/v1\/ux-logs)/i;
 const TELEMETRY_HOST = /(^|\.)(?:datadoghq\.(?:com|eu)|datadog-?intake\.\w+|sentry\.io|bugsnag\.com|browser-intake[\w.-]*|google-analytics\.com|googletagmanager\.com|doubleclick\.net|segment\.io|mixpanel\.com|amplitude\.com)$/i;
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
@@ -23,8 +20,6 @@ const CSS = `
 html.${BACKGROUND_CLASS} *, html.${BACKGROUND_CLASS} *::before, html.${BACKGROUND_CLASS} *::after {
   animation-play-state: paused !important;
 }
-/* The home tab carousel (Winter Skins and the like) moves to the next tile when its timer bar animation ends,
-   so it keeps its real timing or the tiles would flick past every few frames. */
 html.${LITE_CLASS} *:not(${CAROUSEL_TIMER}), html.${LITE_CLASS} *::before, html.${LITE_CLASS} *::after {
   animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
 }
@@ -32,9 +27,6 @@ html.${LITE_CLASS} *, html.${LITE_CLASS} *::before, html.${LITE_CLASS} *::after 
   transition-duration: 0s !important; transition-delay: 0s !important;
   backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
 }
-/* With no transition there is no transitionend, so overlays the client removes on that event stay behind,
-   invisible but still catching clicks. The store's loading cover (.store-loading) sits over the whole store
-   and swallowed every click on its tabs. Anything fading out is on its way out: let clicks through it. */
 html.${LITE_CLASS} .fade-out, html.${LITE_CLASS} .store-loading.fade-out {
   pointer-events: none !important;
 }
@@ -73,8 +65,6 @@ let skipTimer = null;
 function option(key) {
   return api?.getOption?.(PLUGIN_ID, key) === true;
 }
-
-/* Telemetry */
 
 const decisions = new Map();
 
@@ -168,7 +158,6 @@ function installBeacon() {
   };
 }
 
-// Riot samples some sessions into Datadog RUM, which then records every interaction, resource and long task.
 function quietDatadog() {
   try {
     window.DD_RUM?.setTrackingConsent?.("not-granted");
@@ -179,13 +168,6 @@ function quietDatadog() {
     } catch {}
   };
 }
-
-/* Media governor
- *
- * The client keeps looping videos and lottie animations running while they are not rendered at all (the
- * home screen's activity tabs alone keep ~20 videos decoding forever). Media is held while nobody can see it
- * (not rendered, or the client is in the background during a game, or it is a decorative loop in performance
- * mode) and resumed as soon as that stops being true. Only media held here is ever resumed. */
 
 const held = new WeakSet();
 const tracked = new Set();
@@ -276,7 +258,6 @@ function installMediaGovernor() {
     { rootMargin: "64px" },
   );
   const unwatch = api.watch("video, lol-uikit-lottie", track);
-  // Lottie animations start after their JSON loads, which the observer does not see; re-check periodically.
   const sweeper = setInterval(() => {
     for (const element of tracked) {
       if (!element.isConnected) untrack(element);
@@ -294,8 +275,6 @@ function installMediaGovernor() {
     }
   };
 }
-
-/* Background and performance modes */
 
 function applyModes() {
   const root = document.documentElement;
@@ -317,8 +296,6 @@ function installModes() {
     removeStyle();
   };
 }
-
-/* Skip post-game */
 
 function send(method, path) {
   return fetch(path, { method, headers: { Accept: "application/json" } }).then((response) => {
@@ -345,7 +322,6 @@ function onPhase(raw) {
   const previous = phase;
   phase = next;
   applyModes();
-  // Only a game that just ended, not a client that starts on the stats screen.
   if (next === "EndOfGame" && previous !== "None" && option("skipPostGame")) skipPostGame();
 }
 

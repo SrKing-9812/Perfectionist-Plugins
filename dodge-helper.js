@@ -7,11 +7,7 @@ const CHAMP_SELECT_URI = "/lol-champ-select/v1/session";
 const SEARCH_STATE_URI = "/lol-lobby/v2/lobby/matchmaking/search-state";
 const SUMMONER_URI = "/lol-summoner/v1/current-summoner";
 const RANKED_STATS_URI = "/lol-ranked/v1/current-ranked-stats";
-// The same endpoint the client's own QUIT button uses. It leaves champ select on the server and moves the
-// client back to the lobby properly.
 const QUIT_URI = "/lol-lobby-team-builder/champ-select/v1/session/quit";
-// Riot refuses that endpoint in ranked and in the last seconds before a game starts. Closing the client is then
-// the only way out (it counts as a dodge), so it is offered as an explicitly labelled confirm step.
 const CLOSE_CLIENT_URI = "/process-control/v1/process/quit";
 
 const STORE_KEY = "perfectionist:dodge-helper:accounts:v2";
@@ -23,8 +19,6 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const CONFIRM_MS = 3000;
 
-// Riot's published queue dodge penalties (support article "Queue Dodging"). The tier goes up by one per
-// dodge and drops by one for every 24 hours without a dodge. Dodges count across all queues.
 const LOCKOUT_MINUTES = { 1: 6, 2: 30, 3: 720 };
 const ARAM_LOCKOUT_MINUTES = { 1: 15, 2: 30, 3: 720 };
 const RANKED_LP = { 1: 5, 2: 15, 3: 15 };
@@ -63,15 +57,6 @@ const state = {
   dodgeRecorded: false,
   closeOffered: false,
 };
-
-/* ---------------------------------------------------------------------------------------------
- * Dodge tier bookkeeping (per account).
- *
- * Kept in Pengu's DataStore, which is saved to disk at once. The client's localStorage can't be used: the
- * client page is served from https://127.0.0.1:<port> and that port changes on every launch, so anything in
- * localStorage is gone the next time League starts (and closing the client is how ranked dodges happen).
- * localStorage is only a fallback for a Pengu without DataStore.
- * ------------------------------------------------------------------------------------------- */
 
 const hasDataStore = () => typeof DataStore !== "undefined" && typeof DataStore?.get === "function";
 
@@ -119,7 +104,6 @@ function storedRecord() {
   return record && typeof record.tier === "number" && typeof record.at === "number" ? record : null;
 }
 
-// Current tier after decay: one step down per full 24 hours since the last dodge.
 function currentTier(now = Date.now()) {
   const record = storedRecord();
   if (!record) return 0;
@@ -132,32 +116,22 @@ function saveTier(tier, at) {
   if (!key) return;
   const store = readStore();
   const previous = store[key];
-  // The same dodge can be observed several times (search state, gameflow); keep the first timestamp.
   if (previous && previous.tier === tier && Math.abs(previous.at - at) < 10 * 60 * 1000) return;
   store[key] = { tier: Math.max(1, Math.min(3, tier)), at };
   writeStore(store);
 }
 
-// One champ select can report the same dodge several ways (our quit, the gameflow's dodge list, the phase
-// change); count it once.
 function recordOwnDodge() {
   if (state.dodgeRecorded) return;
   state.dodgeRecorded = true;
   saveTier(Math.min(3, currentTier() + 1), Date.now());
 }
 
-// Raises the stored tier to at least `tier` without lowering it.
 function raiseTier(tier, at) {
   if (currentTier() >= tier) return;
   saveTier(tier, at);
 }
 
-// The server tells us the lockout it applied. Its length identifies the tier exactly
-// (6 or 15 minutes: tier 1, 30 minutes: tier 2, 12 hours: tier 3), which also corrects the count for
-// dodges this plugin did not see (closing the client, a missed lock-in, another PC).
-// Only readings that can't be ambiguous are used: more than 30 minutes left can only be the 12 hour
-// lockout, and otherwise the reading must be within 3 minutes of a full lockout (a 30 minute lockout with
-// 10 minutes left would look like a fresh 15 minute one).
 const LOCKOUTS = [
   [6, 1],
   [15, 1],
@@ -179,14 +153,8 @@ function learnFromPenalty(remainingSeconds) {
       return;
     }
   }
-  // Not fresh enough to tell the tier exactly, but a lockout is still a floor: any lockout means at least
-  // one dodge, and more than 15 minutes left can only be the 30 minute (second dodge) lockout.
   raiseTier(remaining > 15 * 60 ? 2 : 1, Date.now());
 }
-
-/* ---------------------------------------------------------------------------------------------
- * Penalty preview
- * ------------------------------------------------------------------------------------------- */
 
 function queueOf(gameflow) {
   const queue = gameflow?.gameData?.queue;
@@ -222,7 +190,6 @@ async function computePenalty(queue) {
   const stats = await api.lcu.get(RANKED_STATS_URI).catch(() => null);
   const entry = stats?.queueMap?.[queue.type] ?? null;
   const tierName = String(entry?.tier ?? "").toUpperCase();
-  // No LP is lost before you are placed in that queue.
   penalty.placed = Boolean(tierName) && tierName !== "NONE" && tierName !== "UNRANKED" && entry?.isProvisional !== true;
   penalty.apex = penalty.placed && APEX_TIERS.has(tierName);
   if (penalty.placed) penalty.lp = penalty.apex && tier === 1 ? APEX_FIRST_DODGE_LP : RANKED_LP[tier];
@@ -259,10 +226,6 @@ async function refreshPenalty() {
   render();
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Button: the client's own flat button, on its own row above the chat / missions / voice buttons.
- * ------------------------------------------------------------------------------------------- */
-
 function shouldShow() {
   return active && state.phase === "ChampSelect" && state.queue && !state.queue.isCustom && !state.showQuitButton;
 }
@@ -274,7 +237,6 @@ function buttonLabel() {
   return isRankedQueue(state.queue) ? "Dodge" : "Quit";
 }
 
-// Sits on its own row right above the chat / missions / voice buttons, exactly as wide as that group.
 function place(root, footer) {
   const chat = footer.querySelector("lol-social-chat-toggle-button");
   const voice = footer.querySelector(".champ-select-voice-button-wrapper");
@@ -337,7 +299,6 @@ function onClick(event) {
   event.preventDefault();
   event.stopPropagation();
   if (state.busy || !shouldShow()) return;
-  // Two clicks: a stray click can't cost LP.
   if (!state.armed) {
     state.armed = true;
     clearTimeout(armedTimer);
@@ -384,11 +345,6 @@ async function leave() {
   }
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Gameflow
- * ------------------------------------------------------------------------------------------- */
-
-// Read fresh every time: the client can be logged into a different account than the last champ select.
 async function loadSummoner() {
   const summoner = await api.lcu.get(SUMMONER_URI).catch(() => null);
   if (!active) return state.summoner;
@@ -398,8 +354,6 @@ async function loadSummoner() {
   return state.summoner;
 }
 
-// Older versions kept the counts in localStorage, which the client loses on every restart. Move whatever is
-// still there into the DataStore (keeping the newer record of each account).
 function migrateLegacyStore() {
   if (!hasDataStore()) return;
   try {
@@ -443,7 +397,6 @@ async function checkPenaltyFromServer() {
   if (active) applySearchState(search);
 }
 
-// A missed lock-in, the client's own quit or a closed client are dodges too; the gameflow names who dodged.
 function applyGameDodge(gameflow) {
   const ids = gameflow?.gameDodge?.dodgeIds;
   if (!Array.isArray(ids) || !ids.some(isMe)) return;
@@ -455,7 +408,6 @@ async function onChampSelectEnded(nextPhase) {
   const gameflow = await api.lcu.get(GAMEFLOW_URI).catch(() => null);
   if (!active) return;
   applyGameDodge(gameflow);
-  // The lockout the server applied shows up in the lobby's search state; it corrects the count.
   if (nextPhase === "Lobby" || nextPhase === "None") setTimeout(() => active && checkPenaltyFromServer(), 1500);
 }
 
@@ -517,7 +469,6 @@ function onSearchState(message) {
 }
 
 function onFrame() {
-  // Ember can re-render the footer; put the button back if it went missing.
   if (state.phase !== "ChampSelect") return;
   const footer = document.querySelector(FOOTER_SELECTOR);
   const root = document.querySelector(`.${ROOT_CLASS}`);

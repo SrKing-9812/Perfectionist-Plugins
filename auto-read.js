@@ -27,8 +27,6 @@ const NOTICE_LIST_URIS = [
   "/patcher/v1/notifications",
   "/lol-lobby/v2/notifications",
 ];
-// Leaver buster and code of conduct notices are left alone on purpose: they can be the only warning a player
-// gets about a queue penalty or a chat restriction.
 const NOTICE_BULK_DELETES = [
   "/lol-gameflow/v1/early-exit-notifications/eog",
   "/lol-gameflow/v1/early-exit-notifications/missions",
@@ -45,15 +43,11 @@ const TOKENS_PREFS_URI = "/lol-settings/v2/account/LCUPreferences/lol-customizer
 const LEVELUP_PREFS_URI = "/lol-settings/v2/account/LCUPreferences/lol-challenges-latest-level-up";
 const TFT_HOME_HUB_URI = "/lol-tft/v1/tft/homeHub";
 const TFT_PREFS_URI = "/lol-settings/v2/account/LCUPreferences/lol-tft";
-// The pips on the home screen's activity tabs. The client shows one for every tab that is not in
-// tabsViewed, and on the patch notes tab until lastPatchNotesViewed matches the current major.minor build.
 const ACTIVITY_PREFS_URI = "/lol-settings/v2/account/LCUPreferences/activity-center";
 const ACTIVITY_NAV_URI = "/lol-activity-center/v1/content/client-nav";
 const BUILD_URI = "/system/v1/builds";
 const PATCH_NOTES_TAB = "lol-patch-notes";
 const INFO_HUB_TAB = "info-hub";
-// The client reads the activity-center setting once at startup, so a pip it already drew stays until the next
-// restart even after it was marked seen. Only those already-seen pips are hidden (they are read at the source).
 const SEEN_PIPS_STYLE_ID = "auto-read-seen-pips";
 const SEEN_PIPS_CSS = ".activity-center__tab_label_notification_pip { display: none !important; }";
 
@@ -252,7 +246,6 @@ async function sweepIdentity() {
   await sendJson("PUT", TOKENS_PREFS_URI, { schemaVersion: 1, data: { lastVisitTime: Date.now() } }).catch(() => {});
 }
 
-// Claiming TFT pass rewards is Auto Claimer's job; this only marks the TFT promo offers as seen.
 async function sweepTft() {
   if (!ready("tft-promos", BULK_COOLDOWN_MS)) return;
   const [hub, prefs] = await Promise.all([
@@ -321,7 +314,6 @@ const SWEEPS = {
 };
 const ALL_CATEGORIES = Object.keys(SWEEPS);
 
-// Which category a pushed URI belongs to, so one change only re-checks what it can affect.
 const URI_CATEGORIES = new Map([
   [MISSIONS_URI, ["quests"]],
   [LOOT_URI, ["loot"]],

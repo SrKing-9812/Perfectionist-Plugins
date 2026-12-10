@@ -27,7 +27,9 @@ Built for [Pengu Loader](https://pengu.lol)
 | 🕒 **Last Seen** | Shows how long ago your offline friends played their last game. |
 | 🚪 **Dodge Helper** | Adds a **DODGE** button to champ select showing the LP and lockout your next dodge costs. |
 | 🎁 **Auto Claimer** | Claims event, mission, pass and loot rewards as soon as they're ready. Can also buy 1 BE items, open loot and disenchant champions you own. |
-| ✍️ **BetterLimits** | Longer statuses and chat messages, and a warning before chat drops your messages. |
+| 💎 **Emporium Buyer** | Adds an **Auto-buy** panel to the Essence Emporium that buys what you pick with BE in one click. |
+| ✍️ **BetterLimits** | Longer statuses and chat messages, a warning before chat drops your messages, and unfriending a whole friends folder. |
+| 💸 **Refund Helper** | A **Refund all** button on Purchase History for free refunds, a used/unused badge on each purchase, and a fix for refunds that hang. |
 | 📬 **Auto Read** | Marks quests, loot and client notices as read, so no badge stays lit. |
 
 ## Install

@@ -83,8 +83,6 @@ function resetReadyCheck() {
   attempts = 0;
 }
 
-// known: ready-check data that just arrived over the WebSocket. When it says we can accept, accept in
-// the same tick instead of asking the server again first.
 async function acceptNow(known = null) {
   timer = null;
   if (!active || !enabled() || accepted || sending) return;
@@ -219,7 +217,6 @@ function ensureButton() {
 const FOOTER_SELECTOR = ".v2-footer-notifications.ember-view, .parties-footer-notifications.ember-view";
 
 function onFrame() {
-  // Re-add the switch if the lobby footer re-rendered without it.
   if (buttonRetry || document.getElementById(ROOT_ID)) return;
   if (footer()) ensureButton();
 }
