@@ -1,5 +1,5 @@
 const PLUGIN_ID = "better-client";
-const version = "2.1.0";
+const version = "2.1.1";
 
 const PHASE_URI = "/lol-gameflow/v1/gameflow-phase";
 const PLAY_AGAIN_URI = "/lol-lobby/v2/play-again";
@@ -18,12 +18,17 @@ const SWEEP_MS = 60 * 1000;
 const BACKGROUND_CLASS = "perf-bc-background";
 const LITE_CLASS = "perf-bc-lite";
 const STYLE_ID = "perfectionist-better-client";
+const CAROUSEL_TIMER = ".activity-carousel__tile-timer_fill";
 const CSS = `
 html.${BACKGROUND_CLASS} *, html.${BACKGROUND_CLASS} *::before, html.${BACKGROUND_CLASS} *::after {
   animation-play-state: paused !important;
 }
-html.${LITE_CLASS} *, html.${LITE_CLASS} *::before, html.${LITE_CLASS} *::after {
+/* The home tab carousel (Winter Skins and the like) moves to the next tile when its timer bar animation ends,
+   so it keeps its real timing or the tiles would flick past every few frames. */
+html.${LITE_CLASS} *:not(${CAROUSEL_TIMER}), html.${LITE_CLASS} *::before, html.${LITE_CLASS} *::after {
   animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+}
+html.${LITE_CLASS} *, html.${LITE_CLASS} *::before, html.${LITE_CLASS} *::after {
   transition-duration: 0s !important; transition-delay: 0s !important;
   backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
 }

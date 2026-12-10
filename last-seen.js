@@ -1,5 +1,5 @@
 const PLUGIN_ID = "last-seen";
-export const version = "1.1.0";
+export const version = "1.1.1";
 
 const FRIENDS_URI = "/lol-chat/v1/friends";
 const STORE_KEY = "perfectionist:last-seen:cache";

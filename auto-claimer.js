@@ -1,5 +1,5 @@
 const PLUGIN_ID = "auto-claimer";
-const version = "1.5.0";
+const version = "1.6.0";
 
 const SWEEP_DEBOUNCE_MS = 400;
 const CLAIM_COOLDOWN_MS = 5 * 60 * 1000;
@@ -12,6 +12,11 @@ const EVENTS_URI = "/lol-event-hub/v1/events";
 const MISSIONS_URI = "/lol-missions/v1/missions";
 const TFT_PASS_URI = "/lol-tft-pass/v1/battle-pass";
 const TFT_PASSES_URI = "/lol-tft-pass/v1/active-passes";
+const TFT_EVENT_PASS_URI = "/lol-tft-pass/v1/event-pass";
+const DAILY_LOGIN_PASS_URI = "/lol-tft-pass/v1/daily-login-pass";
+const KEY_FRAGMENT_ID = "MATERIAL_key_fragment";
+const KEY_FORGE_RECIPE = "MATERIAL_key_fragment_forge";
+const KEY_FRAGMENTS_PER_KEY = 3;
 const LOOT_URI = "/lol-loot/v1/player-loot";
 const STORE_READY_URI = "/lol-store/v1/store-ready";
 const CATALOG_URI = "/lol-store/v1/catalog";
@@ -100,7 +105,7 @@ async function sweepMissions() {
 
 async function sweepTftPasses() {
   const seen = new Set();
-  for (const uri of [TFT_PASS_URI, TFT_PASSES_URI]) {
+  for (const uri of [TFT_PASS_URI, TFT_PASSES_URI, TFT_EVENT_PASS_URI]) {
     const data = await getJson(uri).catch(() => null);
     const passes = Array.isArray(data) ? data : data ? [data] : [];
     for (const pass of passes) {
@@ -116,6 +121,32 @@ async function sweepTftPasses() {
       await sendJson("PUT", `/lol-tft-pass/v1/pass/${passId}/milestone/claimAllRewards`).catch(() => {});
     }
   }
+}
+
+// Event daily login rewards (the TFT event hub's "Day N" track). The TFT tab claims these one day at a time.
+async function sweepDailyLogin() {
+  const pass = await getJson(DAILY_LOGIN_PASS_URI).catch(() => null);
+  const passId = pass?.info?.passId;
+  const milestones = Array.isArray(pass?.milestones) ? pass.milestones : [];
+  if (!passId) return;
+  for (const milestone of milestones) {
+    const id = milestone?.milestoneId;
+    if (!id || milestone.status !== "CLAIMABLE" || milestone.isClaimRequestPending) continue;
+    if (!ready(`daily:${id}`, CLAIM_COOLDOWN_MS)) continue;
+    stamp(`daily:${id}`);
+    await sendJson("PUT", `/lol-tft-pass/v1/pass/${passId}/milestone/${id}/reward`).catch(() => {});
+  }
+}
+
+// Every 3 key fragments become a Hextech Key. Fragments have no other use.
+async function sweepKeyFragments() {
+  const loot = await getJson(LOOT_URI);
+  if (!Array.isArray(loot)) return;
+  const count = loot.find((item) => item?.lootId === KEY_FRAGMENT_ID)?.count ?? 0;
+  const keys = Math.min(Math.floor(count / KEY_FRAGMENTS_PER_KEY), 50);
+  if (keys <= 0 || !ready("keyforge", CLAIM_COOLDOWN_MS)) return;
+  stamp("keyforge");
+  await sendJson("POST", `/lol-loot/v1/recipes/${KEY_FORGE_RECIPE}/craft?repeat=${keys}`, [KEY_FRAGMENT_ID]).catch(() => {});
 }
 
 // Rewards that wait for a pick. Only claimed when there is nothing to choose:
@@ -339,6 +370,8 @@ async function runClaims() {
     await sweepGrants().catch(() => {});
     await sweepLootMilestones().catch(() => {});
     await sweepSkillTree().catch(() => {});
+    await sweepDailyLogin().catch(() => {});
+    if (on("forgeKeys")) await sweepKeyFragments().catch(() => {});
     if (on("openLoot") && (on("openMystery") || on("openChests"))) await sweepLoot().catch(() => {});
     if (on("disenchantOwned")) await sweepDisenchant().catch(() => {});
   } finally {
@@ -370,7 +403,7 @@ function onEnable(utils) {
   const shopPush = () => {
     if (on("buy1Be")) scheduleShop();
   };
-  for (const uri of [EVENTS_URI, MISSIONS_URI, TFT_PASS_URI, TFT_PASSES_URI, LOOT_URI, GRANTS_URI, LOOT_MILESTONE_COUNTERS_URI, SKILL_TREE_URI]) {
+  for (const uri of [EVENTS_URI, MISSIONS_URI, TFT_PASS_URI, TFT_PASSES_URI, TFT_EVENT_PASS_URI, DAILY_LOGIN_PASS_URI, LOOT_URI, GRANTS_URI, LOOT_MILESTONE_COUNTERS_URI, SKILL_TREE_URI]) {
     try {
       const off = api.subscribe(uri, claimPush);
       if (off) unsubscribes.push(off);
@@ -428,6 +461,12 @@ export function init() {
           label: "Auto-buy 1 BE shop items",
           description: "Buys shop items that cost 1 BE.",
           default: false,
+        },
+        {
+          key: "forgeKeys",
+          label: "Forge key fragments",
+          description: "Turns every 3 key fragments into a Hextech Key.",
+          default: true,
         },
         {
           key: "openLoot",

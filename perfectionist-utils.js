@@ -25,7 +25,7 @@ const BUNDLED_MODULES = [
     id: "better-client",
     file: "better-client.js",
     name: "BetterClient",
-    version: "2.1.0",
+    version: "2.1.1",
     description: "Makes the client lighter and smoother without changing how it looks.",
   },
   {
@@ -67,7 +67,7 @@ const BUNDLED_MODULES = [
     id: "last-seen",
     file: "last-seen.js",
     name: "Last Seen",
-    version: "1.1.0",
+    version: "1.1.1",
     description: "Shows how long ago your offline friends played their last game.",
   },
   {
@@ -81,8 +81,8 @@ const BUNDLED_MODULES = [
     id: "auto-claimer",
     file: "auto-claimer.js",
     name: "Auto Claimer",
-    version: "1.5.0",
-    description: "Claims event, mission, pass and loot rewards as soon as they're ready.",
+    version: "1.6.0",
+    description: "Claims event, daily login, mission, pass and loot rewards as soon as they're ready.",
   },
   {
     id: "better-limits",
