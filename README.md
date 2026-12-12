@@ -26,6 +26,7 @@ Built for [Pengu Loader](https://pengu.lol)
 | 🟢 **Status Switcher** | Click your status icon to pick **Online**, **Away**, **Mobile** or **Offline**. Offline also hides your lobby and game. |
 | 🕒 **Last Seen** | Shows how long ago your offline friends played their last game. |
 | 🚪 **Dodge Helper** | Adds a **DODGE** button to champ select showing the LP and lockout your next dodge costs. |
+| 🛠️ **Lobby Customizer** | Adds a **CUSTOMIZER** card to Create Custom with every custom mode, lobby option and bot setup the servers allow. |
 | 🎁 **Auto Claimer** | Claims event, mission, pass and loot rewards as soon as they're ready. Can also buy 1 BE items, open loot and disenchant champions you own. |
 | 💎 **Emporium Buyer** | Adds an **Auto-buy** panel to the Essence Emporium that buys what you pick with BE in one click. |
 | ✍️ **BetterLimits** | Longer statuses and chat messages, a warning before chat drops your messages, and unfriending a whole friends folder. |

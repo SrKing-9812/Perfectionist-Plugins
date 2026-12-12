@@ -1,6 +1,6 @@
 {
   "name": "perfectionist-plugins",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "description": "Small plugins that fix the annoying parts of League of Legends champ select. Built for Pengu Loader.",
   "type": "module",
   "main": "perfectionist-utils.js",
@@ -19,7 +19,8 @@
     "./better-limits.js": "./better-limits.js",
     "./last-seen.js": "./last-seen.js",
     "./emporium-buyer.js": "./emporium-buyer.js",
-    "./refund-helper.js": "./refund-helper.js"
+    "./refund-helper.js": "./refund-helper.js",
+    "./lobby-customizer.js": "./lobby-customizer.js"
   },
   "files": [
     "perfectionist-utils.js",
@@ -35,7 +36,8 @@
     "better-limits.js",
     "last-seen.js",
     "emporium-buyer.js",
-    "refund-helper.js"
+    "refund-helper.js",
+    "lobby-customizer.js"
   ],
   "repository": {
     "type": "git",

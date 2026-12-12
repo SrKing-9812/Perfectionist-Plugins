@@ -71,6 +71,13 @@ const BUNDLED_MODULES = [
     description: "Shows how long ago your offline friends played their last game.",
   },
   {
+    id: "lobby-customizer",
+    file: "lobby-customizer.js",
+    name: "Lobby Customizer",
+    version: "1.0.0",
+    description: "Adds a Customizer card to Create Custom with every custom mode, lobby option and bot setup the servers allow.",
+  },
+  {
     id: "dodge-helper",
     file: "dodge-helper.js",
     name: "Dodge Helper",
